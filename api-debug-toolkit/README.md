@@ -19,8 +19,8 @@
 | Release 页面 | https://github.com/13837678992/learning-lab/releases/tag/api-debug-toolkit-v1.0.0 |
 | 对应平台 | Windows x86-64（amd64） |
 | 文件名 | `devtool-windows-amd64.zip` |
-| 文件大小 | 约 10.8 MB（11,296,024 字节） |
-| SHA256 | 见 Release 附件中的 `SHA256SUMS.txt` |
+| 文件大小 | 约 10.7 MB（11,173,804 字节） |
+| SHA256 | `77f660cff92b516a6b79bbf5908f421b8f99bd2dc2d2fe93c9d05e0bf6fe6723`（同时提供 `SHA256SUMS.txt`） |
 
 下载后解压，双击 `devtool.exe` 即可使用，详见下方「[快速使用](#快速使用)」。
 
@@ -277,7 +277,7 @@ make clean              # 清理前端构建产物与本地二进制
 
 | 文件 | 大小 | 平台 | 用途 |
 |---|---|---|---|
-| `devtool-windows-amd64.zip` | 11,296,024 字节（约 10.8 MB） | Windows x86-64 | Windows 一键分发包 |
+| `devtool-windows-amd64.zip` | 11,173,804 字节（约 10.7 MB） | Windows x86-64 | Windows 一键分发包（Release 附件，去敏版） |
 
 产物内部结构（解压后）：
 
@@ -295,10 +295,16 @@ make package-windows    # build → build-windows → zip 到 dist/
 ```
 
 > **发布安全说明**：用户此前提供的原始 zip 中还包含 `data/devtool.db`（真实联调登记数据，
-> 含内网 IP 与 Authorization Token）、`devtool.log` 与 nginx 访问日志。
-> 这些属于真实业务数据与环境信息，**不适合公开分发**，因此 Release 附件为去敏版本
-> （仅保留 `devtool.exe` + `web/dist/` + `nginx-1.31.2/`，剔除 `data/` 与全部日志）。
-> 原始 zip 保留在本地 `dist/` 中未被修改，详见 [CHANGELOG.md](CHANGELOG.md)。
+> 含内网 IP 与 Authorization Token）、`devtool.log`、nginx 访问日志，以及带真实内网代理地址的
+> `nginx-1.31.2/conf/devtool-nginx.conf`。这些属于真实业务数据与环境信息，**不适合公开分发**。
+>
+> 因此 Release 附件为**去敏版本**，只做了两类改动：
+> 1. 从 zip 中删除 `data/` 与全部日志（`devtool.log`、`nginx-1.31.2/logs/*`）；
+> 2. 把 `devtool-nginx.conf` 替换为**全部指向 `127.0.0.1` 的安全默认配置**（该文件本来也是程序
+>    自动生成的运行时文件，在页面里保存一次代理配置即会重新生成为你的实际设置）。
+>
+> `devtool.exe`、`web/dist/` 与 nginx 其余文件均原样保留。原始 zip 保留在本地 `dist/` 中
+> **未被修改**，详见 [CHANGELOG.md](CHANGELOG.md)。
 
 ---
 

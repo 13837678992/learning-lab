@@ -35,9 +35,14 @@
 - 直接使用用户提前构建好的 `dist/devtool-windows-amd64.zip`，**本次未重新构建、未重新打包**。
 - 构建日期与源码版本的对应关系没有构建记录可证明，源码可能比产物更新。
 - 原始 zip 内含 `data/devtool.db`（真实联调登记数据，含内网 IP 与 Authorization Token）、
-  `devtool.log` 与 nginx 访问日志，不适合公开分发。因此 Release 附件为**去敏版本**：
-  仅保留 `devtool.exe` + `web/dist/` + `nginx-1.31.2/`（并剔除 `logs/`），剔除 `data/` 与全部日志。
-  原始 zip 未做任何修改，仍保留在本地 `dist/`。
+  `devtool.log`、nginx 访问日志，以及带真实内网代理地址的 `nginx-1.31.2/conf/devtool-nginx.conf`，
+  不适合公开分发。因此 Release 附件为**去敏版本**，仅做两类改动：
+  1. 删除 `data/` 与全部日志（`devtool.log`、`nginx-1.31.2/logs/*`）；
+  2. 将 `devtool-nginx.conf` 替换为全部指向 `127.0.0.1` 的安全默认配置
+     （该文件本身是程序自动生成的运行时文件，保存一次代理配置即会重新生成）。
+  `devtool.exe` / `web/dist/` / nginx 其余文件原样保留。原始 zip 未做任何修改，仍保留在本地 `dist/`。
+- 去敏后附件：`devtool-windows-amd64.zip`，11,173,804 字节，
+  SHA256 `77f660cff92b516a6b79bbf5908f421b8f99bd2dc2d2fe93c9d05e0bf6fe6723`。
 - 生成 `SHA256SUMS.txt` 随 Release 一并提供，用于下载后完整性校验。
 - 未执行任何业务功能测试、依赖安装、前端/后端构建或程序启动。
 

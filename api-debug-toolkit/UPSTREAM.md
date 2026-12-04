@@ -75,7 +75,8 @@
 
 ## 六、发布说明
 
-- Release 附件由**用户提前构建**的 `dist/devtool-windows-amd64.zip` 派生的去敏版本上传，
+- Release 附件由**用户提前构建**的 `dist/devtool-windows-amd64.zip` 派生的去敏版本上传
+  （删除 `data/` 与全部日志、替换 `devtool-nginx.conf` 为 `127.0.0.1` 安全默认值），
   本次**未重新构建、未重新打包、未运行程序、未做功能测试**。
 - 因此无法保证附件二进制与仓库中当前源码逐行对应；如需要，请按 `README.md`
   「本地开发说明」自行构建。
