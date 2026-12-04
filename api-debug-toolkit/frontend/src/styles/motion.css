@@ -1,0 +1,100 @@
+/*
+ * 动效集中管理。所有 transition / @keyframes 在这里定义,
+ * 组件不直接写动画参数,统一引用这里的类或 var。
+ *
+ * 设计原则(2026-06 起):
+ *  - 卡片持久在 DOM,数据原地更新(由 App WS 精准合并驱动)。
+ *  - 任何「亮起/呼吸」都用 box-shadow 渐变,绝不动 transform —— 否则
+ *    配合 reflow 会让用户感觉卡片在「跳」。
+ *  - 列表项首次入场用一次轻淡入,后续重排不再触发任何入场动画。
+ */
+
+/* ── 关键帧 ── */
+
+@keyframes card-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes status-tag-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(8, 145, 178, 0.45);
+  }
+  100% {
+    box-shadow: 0 0 0 12px rgba(8, 145, 178, 0);
+  }
+}
+
+@keyframes modal-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(-20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 「来消息」高亮的关键帧和 .record-card--breathe 规则都在 App.css 里
+   (跟 :hover 放一起,让高亮和悬浮的视觉完全一致)。
+   这里只放跨组件用的动效;不要再加重复定义。 */
+
+/* ── 动效类 ── */
+
+/* 卡片首次渲染:stagger 淡入。仅在「真」首次出现时触发;
+   过滤/重排不应再触发,留给 framer-motion 的 layout 处理重排动画。 */
+.card-stagger > * {
+  opacity: 0;
+  animation: card-stagger-in 280ms ease-out forwards;
+}
+.card-stagger > *:nth-child(1)  { animation-delay: 0ms;   }
+.card-stagger > *:nth-child(2)  { animation-delay: 30ms;  }
+.card-stagger > *:nth-child(3)  { animation-delay: 60ms;  }
+.card-stagger > *:nth-child(4)  { animation-delay: 90ms;  }
+.card-stagger > *:nth-child(5)  { animation-delay: 120ms; }
+.card-stagger > *:nth-child(6)  { animation-delay: 150ms; }
+.card-stagger > *:nth-child(n+7) { animation-delay: 180ms; }
+
+/* 状态 Tag 脉冲(切换成功后临时添加,600ms 后移除)。 */
+.status-tag-pulse {
+  animation: status-tag-pulse 600ms ease-out;
+}
+
+/* 弹窗淡入(Modal 自带动画,这里作为自定义 fallback)。 */
+.modal-fade-in {
+  animation: modal-fade-in 220ms ease-out;
+}
+
+/* ── 按钮成功对勾(SVG 描边) ── */
+/* ActionButton 在操作成功后短暂显示一个对勾,用 stroke-dashoffset 画出来。 */
+@keyframes check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.action-check-path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: check-draw 260ms cubic-bezier(0.65, 0, 0.45, 1) forwards;
+}
+
+/* 尊重「减少动态效果」无障碍偏好:关掉非必要动画。 */
+@media (prefers-reduced-motion: reduce) {
+  .card-stagger > *,
+  .record-card--breathe,
+  .status-tag-pulse,
+  .modal-fade-in {
+    animation: none !important;
+  }
+  .action-check-path {
+    stroke-dashoffset: 0;
+    animation: none !important;
+  }
+}
