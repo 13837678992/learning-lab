@@ -1,0 +1,46 @@
+# ── 前端 ──
+node_modules/
+frontend/dist/
+*.local
+
+# ── 后端构建产物(前端 build 输出目录,不入库) ──
+backend/web/dist/*
+!backend/web/dist/.gitkeep
+# 编译出的二进制
+backend/devtool
+backend/devtool.exe
+# SQLite 数据库文件(运行时生成,不入库);
+# 例外:.gitkeep 用来在仓库里保留这个空目录,方便 IDE/工具识别。
+backend/data/*
+!backend/data/.gitkeep
+/data/
+# deploy.sh 产物:项目根的 pid + log
+/devtool.pid
+/devtool.log
+# Windows 分发包产物(zip)
+/dist/
+# tsc 增量编译缓存
+*.tsbuildinfo
+
+# ── CodeGraph 索引(本地生成,无需提交) ──
+.codegraph/
+
+# ── 系统/编辑器 ──
+.DS_Store
+.idea/
+.vscode/
+*.log
+# Claude Code 本地 plans 目录(不入库)
+.mimocode/
+
+# ── learning-lab 迁入补充 ──
+# 内置 nginx 运行期生成的 pid / 日志(本地生成,不入库)
+nginx-1.31.2/logs/*
+nginx-1.31.2/temp/
+# 内置 nginx 可执行文件(约 6.6MB 二进制,不入库;本地保留,构建/运行「前端代理」需要它)
+nginx-1.31.2/nginx.exe
+# 发布用的校验文件 / 临时物:仅作 Release 附件,不随 Git 追踪
+/SHA256SUMS.txt
+/release-*.txt
+# WorkBuddy 工作区数据
+.workbuddy/
