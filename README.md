@@ -55,6 +55,7 @@
 | `my-electron-app` | Electron 桌面应用入门学习。 |
 | `rust_lib` | Rust 库项目，包含 WebAssembly 缩略图生成模块（wasm-bindgen + image）。 |
 | `playwright_demo` | Playwright 端到端自动化测试练习。 |
+| `api-debug-toolkit` | **API Debug Toolkit — API 接口联调工具集**。内网前后端联调台账：登记接口报错与接口缺失、后端代发请求做「测试运行」、接口请求一键解析（fetch/cURL）、人员与 IP 管理、内置 nginx 前端代理可视化管理、代码块收藏、记录留言与 WebSocket 实时同步。前端 React 19 + TypeScript + Vite + Ant Design，后端 Go 标准库 + SQLite（纯 Go 驱动），单 exe 绿色分发。上游项目为 [DevTool](https://gitee.com/su-zihan12138/devtool)，源码来源与版权信息见 [UPSTREAM.md](api-debug-toolkit/UPSTREAM.md)。<br>[子项目文档](api-debug-toolkit/README.md) · [v1.0.0 下载](https://github.com/13837678992/learning-lab/releases/tag/api-debug-toolkit-v1.0.0) |
 
 ### AI & 数据
 
