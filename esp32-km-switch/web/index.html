@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ESP32-KM-Switch 配置</title>
+<style>
+:root{color-scheme:light dark;font:16px system-ui;background:Canvas;color:CanvasText}
+body{margin:2rem auto;padding:0 1rem;max-width:52rem}
+section{border:1px solid GrayText;border-radius:.55rem;padding:1rem;margin:1rem 0}
+h1,h2,h3{margin:.25rem 0 .8rem}h2{font-size:1.2rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:.7rem}
+label{display:grid;gap:.25rem;margin:.4rem 0}input,select,textarea,button{font:inherit;padding:.4rem;border:1px solid GrayText;border-radius:.3rem}
+button{margin:.25rem .35rem .25rem 0;cursor:pointer}textarea{width:100%;box-sizing:border-box}output{display:block;white-space:pre-line;margin:.5rem 0}
+</style>
+<h1>ESP32-KM-Switch</h1>
+<form id="login"><label>配置密钥<input id="key" type="password" required autocomplete="off"></label><button>打开配置</button></form>
+<output id="notice" role="status"></output>
+<main hidden id="content">
+<section><h2>连接与转发</h2><output id="status"></output><div id="devices"></div></section>
+<form id="settings">
+<section><h2>输入设备</h2><div id="inputs" class="grid"></div></section>
+<section><h2>输出设备</h2><div id="profiles" class="grid"></div></section>
+<section><h2>布局控制</h2><div id="layout" class="grid"></div>
+<label>自定义键位映射（JSON，最多 16 条）<textarea id="maps" rows="4"></textarea></label>
+<p>每条规则包含 input、output、from、to。布局值为 1（Mac）或 2（Windows），键值使用十进制 HID Usage。</p>
+</section>
+<section><h2>系统设置</h2><div id="system" class="grid"></div><button type="submit">保存并重启</button></section>
+</form>
+<section><h2>配置备份</h2><button id="download">导出配置</button>
+<label>选择 JSON 文件导入<input type="file" id="upload" accept="application/json,.json"></label>
+<button id="import">导入并重启</button></section>
+<section><h2>维护</h2><button id="debug">开启 10 秒 UART HID 诊断</button>
+<button id="reboot">重启</button><button id="factory">恢复出厂设置</button>
+<p>诊断输出包含报告类型、长度与重连时读取的描述符。运行日志在 UART 查看。</p></section>
+</main>
+<script>
+'use strict';
+const by = id => document.getElementById(id);
+let config, password, timer;
+const messages = ['切换成功','目标已激活','目标未就绪','清理 HID 状态失败','布局执行失败'];
+const layoutNames = ['未知','Mac','Windows'];
+const applyNames = ['厂商控制成功','软件映射成功','厂商协议不支持','输入布局未知','厂商控制超时','布局执行失败'];
+const osNames = ['MAC','WINDOWS'];
+const links = ['BLE','USB'];
+const enabled = ['关闭','开启'];
+function notice(message) { by('notice').textContent = message; }
+async function api(path, body) {
+    const headers = {'X-KM-Key':password};
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await fetch(path, {headers, cache:'no-store', method:body === undefined ? 'GET' : 'POST',
+        body:body === undefined ? undefined : JSON.stringify(body)});
+    if (!response.ok) throw new Error(await response.text());
+    return body === undefined ? response.json() : response.text();
+}
+function task(work) { return async event => {
+    if (event) event.preventDefault();
+    try { await work(); } catch (e) { notice(e.message); }
+}; }
+function action(name, role) {
+    return api('/action', {action:name, role}).then(() => notice('操作已提交'));
+}
+function makeButton(parent, title, work) {
+    const button = document.createElement('button');
+    button.textContent = title;
+    button.type = 'button';
+    button.onclick = task(work);
+    parent.append(button);
+    return button;
+}
+function field(container, target, name, title, options, min, max) {
+    const label = document.createElement('label');
+    label.textContent = title;
+    const input = document.createElement(options ? 'select' : 'input');
+    if (options) {
+        options.forEach((text,i) => input.add(new Option(text,i)));
+    } else if (typeof target[name] === 'number') {
+        input.type = 'number';
+        input.min = min;
+        input.max = max;
+        input.required = true;
+    } else input.maxLength = 31;
+    input.value = target[name];
+    input.onchange = () => { target[name] = input.type === 'text' ? input.value : Number(input.value); };
+    label.append(input);
+    by(container).append(label);
+    return input;
+}
+function render() {
+    for (const id of ['inputs','profiles','layout','system']) by(id).replaceChildren();
+    field('inputs',config,'keyboardName','键盘蓝牙名称');
+    field('inputs',config,'mouseName','鼠标蓝牙名称');
+    config.profiles.forEach((p,i) => {
+        const panel = document.createElement('div');
+        panel.id = 'profile' + i;
+        const header = document.createElement('h3');
+        header.textContent = '设备 ' + ['A','B'][i];
+        panel.append(header);
+        by('profiles').append(panel);
+        field(panel.id,p,'name','名称');
+        const os = field(panel.id,p,'os','目标系统',osNames);
+        field(panel.id,p,'link','连接方式',links);
+        const layout = field(panel.id,p,'action','布局动作',['FN_A','FN_S']);
+        os.addEventListener('change', () => { p.action = p.os; layout.value = p.os; });
+        field(panel.id,p,'modifiers','快捷键修饰位掩码',null,1,255);
+        field(panel.id,p,'key','快捷键 HID Usage',null,4,223);
+    });
+    field('layout',config,'input','原始输入布局（用户校准）',layoutNames);
+    field('layout',config,'strategy','布局控制策略',['AUTO','SOFTWARE_MAPPING','VENDOR_COMMAND']);
+    by('maps').value = JSON.stringify(config.maps,null,2);
+    field('system',config,'bleName','蓝牙广播名称');
+    field('system',config,'defaultTarget','开机默认目标',['设备 A','设备 B']);
+    field('system',config,'remember','恢复上次设备',enabled);
+    field('system',config,'reconnect','自动重连',enabled);
+    field('system',config,'ledPin','LED 引脚（-1、2、48）',null,-1,48);
+    field('system',config,'ledActiveHigh','LED 高电平有效',enabled);
+}
+async function refresh() {
+    const s = await api('/status');
+    const p = config.profiles[s.active];
+    const active = s.ready ? '就绪' : '等待输出连接';
+    by('status').textContent =
+        `固件 ${s.version} · 当前目标 ${p.name}（${osNames[p.os]} / ${links[p.link]}）· ${active}\n` +
+        `键盘 ${s.ready && s.devices[0].connected ? '转发中' : '等待'} · 鼠标 ${s.ready && s.devices[1].connected ? '转发中' : '等待'}\n` +
+        `实际输入 ${layoutNames[s.input]} · 当前输出 ${layoutNames[s.output]} · ${['FN_A','FN_S'][p.action]}\n` +
+        `${applyNames[s.apply]} · 厂商协议${s.vendorSupported ? '可用' : '尚无适配'}\n` +
+        `${messages[s.result]} · 最近成功切换（开机后）${s.lastSwitchMs} ms\n` +
+        `USB ${s.usbReady ? '就绪' : '不可用'} · BLE HID ${s.bleReady ? '就绪' : '等待加密及订阅'}`;
+    s.devices.forEach((d,i) => {
+        let line = by('status-device-' + i);
+        if (!line) {
+            const row = document.createElement('div');
+            line = document.createElement('output');
+            line.id = 'status-device-' + i;
+            row.append(line);
+            makeButton(row,'扫描并配对',() => action('pair',i));
+            makeButton(row,'重新连接',() => action('reconnect',i));
+            makeButton(row,'删除绑定',() => {
+                if (confirm('确定删除此蓝牙绑定？')) return action('forget',i);
+            });
+            by('devices').append(row);
+        }
+        line.textContent = `${['键盘','鼠标','BLE 输出'][i]} · ${d.connected ? '已连接' : '未连接'} · ${d.identity || '未绑定'}`;
+    });
+}
+by('login').onsubmit = task(async () => {
+    password = by('key').value;
+    config = await api('/config');
+    by('key').value = '';
+    render();
+    await refresh();
+    by('content').hidden = false;
+    by('login').hidden = true;
+    clearInterval(timer);
+    timer = setInterval(() => refresh().catch(() => {}),1800);
+});
+by('settings').onsubmit = task(async () => {
+    config.maps = JSON.parse(by('maps').value);
+    await api('/config',config);
+    notice('配置已保存。设备正在重启，请通过 UART 重新开启配置网络。');
+});
+by('download').onclick = task(async () => {
+    const saved = await api('/config');
+    const url = URL.createObjectURL(new Blob([JSON.stringify(saved,null,2)],{type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'esp32-km-config.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url),1000);
+});
+by('import').onclick = task(async () => {
+    const file = by('upload').files[0];
+    if (!file || file.size > 4096) throw new Error('请选择小于 4 KB 的配置文件');
+    await api('/config',JSON.parse(await file.text()));
+    notice('配置已导入。设备正在重启。');
+});
+by('debug').onclick = task(() => action('debug'));
+by('reboot').onclick = task(() => action('reboot'));
+by('factory').onclick = task(() => {
+    if (confirm('清除配置和三项配对绑定并重启？')) return action('factory');
+});
+</script>
+</html>
