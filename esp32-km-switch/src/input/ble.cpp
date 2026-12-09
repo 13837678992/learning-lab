@@ -122,6 +122,8 @@ int access(uint16_t, uint16_t, ble_gatt_access_ctxt* c, void* arg) {
     const auto kind = reinterpret_cast<uintptr_t>(arg);
     const uint8_t info[]{0x11, 0x01, 0x00, 0x02}; // HID 1.11, normally connectable
     const uint8_t mode = 1;
+    // Vendor source USB-IF, Espressif development VID and TinyUSB HID PID.
+    const uint8_t pnp[]{0x02, 0x3a, 0x30, 0x04, 0x40, 0x00, 0x01};
     const uint8_t refs[][2]{{1,1},{2,1},{3,1}};
     uint8_t state[8]{};
     const void* data = nullptr;
@@ -145,6 +147,7 @@ int access(uint16_t, uint16_t, ble_gatt_access_ctxt* c, void* arg) {
         data = state;
         break;
     case 7: case 8: case 9: data = refs[kind - 7]; size = 2; break;
+    case 10: data = pnp; size = sizeof pnp; break;
     }
     return os_mbuf_append(c->om, data, size) ? BLE_ATT_ERR_INSUFFICIENT_RES : 0;
 }
@@ -154,13 +157,23 @@ ble_uuid16_t map = BLE_UUID16_INIT(0x2a4b);
 ble_uuid16_t mode = BLE_UUID16_INIT(0x2a4e);
 ble_uuid16_t control = BLE_UUID16_INIT(0x2a4c);
 ble_uuid16_t reference = BLE_UUID16_INIT(0x2908);
+ble_uuid16_t deviceInfo = BLE_UUID16_INIT(0x180a);
+ble_uuid16_t pnpId = BLE_UUID16_INIT(0x2a50);
 ble_gatt_dsc_def descriptors[3][2]{};
 ble_gatt_chr_def characteristics[8]{};
-ble_gatt_svc_def services[2]{};
+ble_gatt_chr_def infoCharacteristics[2]{};
+ble_gatt_svc_def services[3]{};
 void defineServices() {
     services[0].type = BLE_GATT_SVC_TYPE_PRIMARY;
     services[0].uuid = &hid.u;
     services[0].characteristics = characteristics;
+    services[1].type = BLE_GATT_SVC_TYPE_PRIMARY;
+    services[1].uuid = &deviceInfo.u;
+    services[1].characteristics = infoCharacteristics;
+    infoCharacteristics[0].uuid = &pnpId.u;
+    infoCharacteristics[0].flags = BLE_GATT_CHR_F_READ;
+    infoCharacteristics[0].access_cb = access;
+    infoCharacteristics[0].arg = reinterpret_cast<void*>(uintptr_t(10));
     const ble_uuid16_t* uuids[]{&info, &map, &mode, &control, &reportUuid, &reportUuid, &reportUuid};
     for (unsigned i = 0; i < 7; ++i) {
         auto& c = characteristics[i];
