@@ -1,0 +1,94 @@
+$tableHeight: var(--tableHeight, 35px);
+::v-deep .el-table td {
+  padding: 1px;
+  white-space: nowrap;
+  width: fit-content;
+  .cell {
+    padding-left: 5px !important;
+    padding-right: 5px !important;
+  }
+}
+//表格宽度
+::v-deep .el-table__row {
+  height: $tableHeight;
+}
+.operButton {
+  margin-left: 8px;
+  :first-child {
+    margin-left: 0px;
+  }
+}
+//处理fix定位之后左边框不显示的问题
+::v-deep .el-table {
+  thead th:not(.is-hidden):last-child {
+    border-left: 1px solid #ebeef5;
+  }
+  .el-table__row {
+    td:not(.is-hidden):last-child {
+      border-left: 1px solid #ebeef5;
+    }
+  }
+}
+//解决操作栏横线问题
+::v-deep .el-table__fixed {
+  height: 100% !important;
+}
+::v-deep .el-table__fixed-right {
+  height: 100% !important;
+}
+::v-deep .el-dialog {
+  max-height: 520px;
+  overflow: auto;
+}
+::v-deep .el-dialog__wrapper {
+  overflow: visible;
+}
+::v-deep .addModDialog {
+  .el-dialog__body {
+    padding-bottom: 0;
+  }
+  .el-dialog__footer {
+    padding-top: 0;
+  }
+}
+//修改/详情置灰下样式优化
+::v-deep .addModDialog {
+  .is-disabled .el-input__inner {
+    color: black !important;
+  }
+  .is-disabled .el-textarea__inner {
+    color: black !important;
+  }
+}
+.form-container {
+  .is-disabled .el-input__inner {
+    color: black !important;
+  }
+  .is-disabled .el-textarea__inner {
+    color: black !important;
+  }
+}
+::v-deep .commonFormDialog {
+  .el-dialog__body {
+    padding-bottom: 0;
+  }
+  .el-dialog__footer {
+    padding-top: 0;
+  }
+  .is-disabled .el-input__inner {
+    color: black !important;
+  }
+  .is-disabled .el-textarea__inner {
+    color: black !important;
+  }
+}
+::v-deep .selectTree {
+  .el-select-dropdown {
+    .el-select-dropdown__wrap {
+      max-height: 400px !important;
+    }
+    .el-scrollbar__bar.is-vertical {
+      width: 8px !important;
+    }
+  }
+}
