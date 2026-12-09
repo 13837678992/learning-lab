@@ -134,7 +134,7 @@ void Router::poll() {
     if (keysDirty && send(Keys, desiredKeys.data(), desiredKeys.size())) keysDirty = false;
     const uint8_t media[]{uint8_t(desiredConsumer), uint8_t(desiredConsumer >> 8)};
     if (consumerDirty && send(Consumer, media, sizeof media)) consumerDirty = false;
-    auto chunk = [](int32_t n) { return std::clamp(n, -127, 127); };
+    auto chunk = [](int32_t n) { return std::clamp<int32_t>(n, -127, 127); };
     if (mouseDirty) {
         const int x = chunk(pending.x), y = chunk(pending.y);
         const int w = chunk(pending.wheel), p = chunk(pending.pan);

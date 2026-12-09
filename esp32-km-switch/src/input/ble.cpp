@@ -439,13 +439,13 @@ int gap(ble_gap_event* e, void* arg) {
         if (passkeyHandle == conn) passkeyHandle = -1;
         if (role >= 0) {
             peers[role] = {};
-            connectedMask.fetch_and(~(1U << role));
+            connectedMask.fetch_and(uint8_t(~(1U << role)));
             retryAt[role] = esp_timer_get_time() + 1000000;
             postInput({InputEvent::Lost, uint8_t(role), {}});
         } else if (mac == conn) {
             encrypted = false;
             subscriptions = 0;
-            connectedMask.fetch_and(~(1U << macRole));
+            connectedMask.fetch_and(uint8_t(~(1U << macRole)));
             mac = invalid;
             ++generation;
             clearMacReports();
@@ -457,7 +457,7 @@ int gap(ble_gap_event* e, void* arg) {
             for (unsigned i = 0; i < 3; ++i) if (e->subscribe.attr_handle == outputHandles[i]) {
                 if (e->subscribe.cur_notify) subscriptions.fetch_or(1U << i);
                 else {
-                    subscriptions.fetch_and(~(1U << i));
+                    subscriptions.fetch_and(uint8_t(~(1U << i)));
                     ++generation;
                 }
             }

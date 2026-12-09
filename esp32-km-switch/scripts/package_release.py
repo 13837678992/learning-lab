@@ -7,8 +7,11 @@ import shutil
 import subprocess
 import sys
 
-build, core = map(pathlib.Path, sys.argv[1:3])
-pio = sys.argv[3]
+build = pathlib.Path(sys.argv[1])
+environment = json.loads(sys.argv[2])
+core = pathlib.Path(environment["core_dir"]["value"])
+python = environment["python_exe"]["value"]
+pio = f"PlatformIO Core {environment['core_version']['value']}"
 release = pathlib.Path("release")
 release.mkdir(exist_ok=True)
 arguments = json.loads((build / "flasher_args.json").read_text())
@@ -31,9 +34,6 @@ for kind, filename in renamed.items():
     bins[entry["offset"]] = filename
 
 esptool = core.resolve() / "packages" / "tool-esptoolpy" / "esptool.py"
-python = pathlib.Path(".venv/bin/python").resolve()
-if not python.exists():
-    python = sys.executable
 ordered = sorted(bins, key=lambda addr: int(addr, 0))
 info = {"chip": arguments["extra_esptool_args"]["chip"], "flash_settings": settings,
         "flash_files": {addr: bins[addr] for addr in ordered}}
@@ -58,7 +58,8 @@ timestamp = datetime.datetime.fromtimestamp(
 lines = [
     "# ESP32-KM-Switch 0.1.0", "", f"- 构建提交 `{commit}`",
     f"- 固件文件时间（UTC）`{timestamp}`", f"- `{pio}`",
-    f"- ESP-IDF 软件包 `{manifest['version']}`",
+    f"- ESP-IDF 软件包 `{manifest['version']}`（ESP-IDF 5.5.0）",
+    f"- `{info['chip']}`，{settings['flash_size']} Flash，{settings['flash_mode'].upper()}，{settings['flash_freq']}",
     "- 分区表 `partitions.csv`（NVS、PHY 初始化、factory 应用）", "",
     "| 地址 | 文件 | 字节 |", "|---|---|---:|",
 ]
