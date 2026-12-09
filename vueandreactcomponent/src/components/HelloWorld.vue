@@ -28,6 +28,7 @@
 </template>
 
 <script>
+/* global $ */
 import LuckyExcel from 'luckyexcel'
 import 'luckysheet/dist/plugins/css/pluginsCss.css'
 import 'luckysheet/dist/plugins/plugins.css'

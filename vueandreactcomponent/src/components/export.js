@@ -82,7 +82,7 @@ var setBorder = function(luckyBorderInfo, worksheet) {
             const borderData = Object.assign({}, elem.value)
             delete borderData.col_index
             delete borderData.row_index
-            let border = addborderToCell(borderData, row_index, col_index)
+            let border = addborderToCell(borderData)
             // console.log('bordre', border, borderData)
             worksheet.getCell(row_index + 1, col_index + 1).border = border
         }
@@ -124,9 +124,8 @@ var setStyleAndValue = function(cellArr, worksheet) {
             let letter = createCellPos(columnid)
             let target = worksheet.getCell(letter + (rowid + 1))
             // console.log('1233', letter + (rowid + 1))
-            for (const key in fill) {
+            if (fill && Object.keys(fill).length) {
                 target.fill = fill
-                break
             }
             target.font = font
             target.alignment = alignment
@@ -287,7 +286,7 @@ var borderConvert = function(borderType, style = 1, color = '#000') {
     return border
 }
 
-function addborderToCell(borders, row_index, col_index) {
+function addborderToCell(borders) {
     let border = {}
     const luckyExcel = {
         type: {
