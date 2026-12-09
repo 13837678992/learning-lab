@@ -1,6 +1,7 @@
 #include "storage.h"
 #include "nvs.h"
 #include <cstring>
+#include <cstddef>
 
 namespace km {
 namespace {
@@ -28,8 +29,18 @@ Config loadConfig() {
     Config config{};
     if (nvs_open(space, NVS_READONLY, &nvs) != ESP_OK) return config;
     size_t size = sizeof config;
-    if (nvs_get_blob(nvs, key, &config, &size) != ESP_OK || size != sizeof config || !valid(config))
-        config = Config{};
+    constexpr size_t v1Size = offsetof(Config, alternate);
+    static_assert(v1Size == 248);
+    if (nvs_get_blob(nvs, key, &config, &size) == ESP_OK) {
+        if (size == v1Size && config.version == 1) {
+            config.version = 2;
+            // Existing primary bindings take precedence over newly added shortcuts.
+            for (auto& alt : config.alternate)
+                for (const auto& p : config.profiles)
+                    if (alt.key == p.shortcut.key && alt.modifiers == p.shortcut.modifiers) alt.key = 0;
+        } else if (size != sizeof config || config.version != 2) config = Config{};
+        if (!valid(config)) config = Config{};
+    } else config = Config{};
     nvs_close(nvs);
     return config;
 }
@@ -63,8 +74,10 @@ cJSON* exportConfig(const Config& c) {
     cJSON_AddNumberToObject(root, "remember", c.remember);
     cJSON_AddNumberToObject(root, "ledPin", c.ledPin);
     cJSON_AddNumberToObject(root, "ledActiveHigh", c.ledActiveHigh);
+    cJSON_AddNumberToObject(root, "wifiBoot", c.wifiBoot);
     auto* profiles = cJSON_AddArrayToObject(root, "profiles");
-    for (const auto& p : c.profiles) {
+    for (int i = 0; i < 2; ++i) {
+        const auto& p = c.profiles[i];
         auto* row = cJSON_CreateObject();
         cJSON_AddItemToArray(profiles, row);
         cJSON_AddStringToObject(row, "name", p.name);
@@ -73,6 +86,8 @@ cJSON* exportConfig(const Config& c) {
         cJSON_AddNumberToObject(row, "action", int(p.action));
         cJSON_AddNumberToObject(row, "modifiers", p.shortcut.modifiers);
         cJSON_AddNumberToObject(row, "key", p.shortcut.key);
+        cJSON_AddNumberToObject(row, "altModifiers", c.alternate[i].modifiers);
+        cJSON_AddNumberToObject(row, "altKey", c.alternate[i].key);
     }
     auto* maps = cJSON_AddArrayToObject(root, "maps");
     for (const auto& m : c.maps) if (m.from) {
@@ -87,9 +102,11 @@ cJSON* exportConfig(const Config& c) {
 }
 bool importConfig(const cJSON* json, Config& config) {
     Config c{};
-    if (!number(json, "version", c.version, 0, 1)) return false;
+    if (!number(json, "version", c.version, 0, 2)) return false;
     const bool legacy = c.version == 0;
-    c.version = 1;
+    const bool extended = c.version == 2;
+    c.version = 2;
+    if (extended && !number(json, "wifiBoot", c.wifiBoot, 0, 1)) return false;
     if (!string(json, "bleName", c.bleName) || !string(json, "keyboardName", c.keyboardName) ||
         !string(json, "mouseName", c.mouseName) || !number(json, "input", c.input, 0, 2) ||
         !number(json, "strategy", c.strategy, 0, 2) ||
@@ -109,6 +126,8 @@ bool importConfig(const cJSON* json, Config& config) {
             !number(row, "link", p.link, 0, 1) || !number(row, "action", p.action, 0, 1) ||
             !number(row, "modifiers", p.shortcut.modifiers, 1, 255) ||
             !number(row, "key", p.shortcut.key, 4, 223)) return false;
+        if (extended && (!number(row, "altModifiers", c.alternate[i].modifiers, 1, 255) ||
+                         !number(row, "altKey", c.alternate[i].key, 0, 223))) return false;
     }
     for (int i = 0; i < cJSON_GetArraySize(maps); ++i) {
         auto& m = c.maps[i];
@@ -116,6 +135,10 @@ bool importConfig(const cJSON* json, Config& config) {
         if (!number(row, "input", m.input, 1, 2) || !number(row, "output", m.output, 1, 2) ||
             !number(row, "from", m.from, 4, 223) || !number(row, "to", m.to, 4, 223)) return false;
     }
+    if (!extended)
+        for (auto& alt : c.alternate)
+            for (const auto& p : c.profiles)
+                if (alt.key == p.shortcut.key && alt.modifiers == p.shortcut.modifiers) alt.key = 0;
     if (!valid(c)) return false;
     c.lastTarget = config.lastTarget;
     c.lastOutput = config.lastOutput;

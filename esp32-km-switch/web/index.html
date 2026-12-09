@@ -29,7 +29,7 @@ button{margin:.25rem .35rem .25rem 0;cursor:pointer}textarea{width:100%;box-sizi
 <section><h2>配置备份</h2><button id="download">导出配置</button>
 <label>选择 JSON 文件导入<input type="file" id="upload" accept="application/json,.json"></label>
 <button id="import">导入并重启</button></section>
-<section><h2>维护</h2><button id="debug">开启 10 秒 UART HID 诊断</button>
+<section><h2>维护</h2><button id="debug">开启 10 秒快捷键与 UART HID 诊断</button>
 <button id="reboot">重启</button><button id="factory">恢复出厂设置</button>
 <p>诊断输出包含报告类型、长度与重连时读取的描述符。运行日志在 UART 查看。</p></section>
 </main>
@@ -37,7 +37,11 @@ button{margin:.25rem .35rem .25rem 0;cursor:pointer}textarea{width:100%;box-sizi
 'use strict';
 const by = id => document.getElementById(id);
 let config, password, timer;
-const messages = ['切换成功','目标已激活','目标未就绪','清理 HID 状态失败','布局执行失败'];
+const messages = {OK:'切换成功', ALREADY_ACTIVE:'目标已激活', UNAVAILABLE:'目标不可用',
+    USB_NOT_MOUNTED:'Windows USB 尚未枚举', USB_SUSPENDED:'Windows USB 已挂起',
+    BLE_NOT_READY:'Mac BLE HID 尚未就绪', LAYOUT_UNKNOWN:'需要校准输入布局',
+    LAYOUT_FAILED:'布局执行失败', RELEASE_FAILED:'释放报告尚未完成', SWITCH_BUSY:'切换队列已满'};
+const yes = value => value ? '是' : '否';
 const layoutNames = ['未知','Mac','Windows'];
 const applyNames = ['厂商控制成功','软件映射成功','厂商协议不支持','输入布局未知','厂商控制超时','布局执行失败'];
 const osNames = ['MAC','WINDOWS'];
@@ -103,6 +107,8 @@ function render() {
         os.addEventListener('change', () => { p.action = p.os; layout.value = p.os; });
         field(panel.id,p,'modifiers','快捷键修饰位掩码',null,1,255);
         field(panel.id,p,'key','快捷键 HID Usage',null,4,223);
+        field(panel.id,p,'altModifiers','备用快捷键修饰位掩码',null,1,255);
+        field(panel.id,p,'altKey','备用 HID Usage（0 禁用）',null,0,223);
     });
     field('layout',config,'input','原始输入布局（用户校准）',layoutNames);
     field('layout',config,'strategy','布局控制策略',['AUTO','SOFTWARE_MAPPING','VENDOR_COMMAND']);
@@ -110,6 +116,7 @@ function render() {
     field('system',config,'bleName','蓝牙广播名称');
     field('system',config,'defaultTarget','开机默认目标',['设备 A','设备 B']);
     field('system',config,'remember','恢复上次设备',enabled);
+    field('system',config,'wifiBoot','开机启动配置热点',enabled);
     field('system',config,'reconnect','自动重连',enabled);
     field('system',config,'ledPin','LED 引脚（-1、2、48）',null,-1,48);
     field('system',config,'ledActiveHigh','LED 高电平有效',enabled);
@@ -124,7 +131,11 @@ async function refresh() {
         `实际输入 ${layoutNames[s.input]} · 当前输出 ${layoutNames[s.output]} · ${['FN_A','FN_S'][p.action]}\n` +
         `${applyNames[s.apply]} · 厂商协议${s.vendorSupported ? '可用' : '尚无适配'}\n` +
         `${messages[s.result]} · 最近成功切换（开机后）${s.lastSwitchMs} ms\n` +
-        (s.failure > 1 ? `最近失败 ${messages[s.failure]}\n` : '') +
+        (s.failure ? `最近失败 ${s.failure} · ${messages[s.failure]}\n` : '') +
+        (s.releasePending ? '有释放报告待发送\n' : '') +
+        `USB 已初始化 ${yes(s.usbInitialized)} · 检测到总线活动 ${yes(s.usbConnected)} · 已枚举 ${yes(s.usbMounted)} · 已挂起 ${yes(s.usbSuspended)} · HID 端点可提交 ${yes(s.usbHidReady)}\n` +
+        `快捷键诊断 ${s.diagnostics ? '采样中' : '关闭'} · 最近 ${s.shortcut}` +
+        (s.shortcutMs ? ` · 开机后 ${s.shortcutMs} ms · ${s.shortcutTarget < 0 ? '开启热点' : ['设备 A','设备 B'][s.shortcutTarget] + ' ' + s.shortcutResult}` : '') + '\n' +
         `USB ${s.usbReady ? '就绪' : '不可用'} · BLE HID ${s.bleReady ? '就绪' : '等待加密及订阅'}`;
     s.devices.forEach((d,i) => {
         let line = by('status-device-' + i);

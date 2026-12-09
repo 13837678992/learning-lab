@@ -68,6 +68,23 @@ std::atomic<bool> encrypted{false};
 std::atomic<uint8_t> subscriptions{0}, connectedMask{0};
 std::atomic<uint32_t> generation{0};
 std::atomic<int64_t> debugUntil{0};
+std::atomic<uint64_t> negotiated[3]{};
+void recordTiming(uint8_t role, const ble_gap_conn_desc& desc) {
+    negotiated[role] = uint64_t(desc.conn_itvl) | (uint64_t(desc.conn_latency) << 16) |
+                       (uint64_t(desc.supervision_timeout) << 32);
+}
+void preferIntervals(uint8_t role, const ble_gap_conn_desc& desc) {
+    const uint16_t min = role == 1 ? 6 : 9; // 7.5 ms mouse; 11.25 ms Mac.
+    constexpr uint16_t max = 12;            // 15 ms
+    if (desc.conn_itvl >= min && desc.conn_itvl <= max && !desc.conn_latency) return;
+    ble_gap_upd_params request{};
+    request.itvl_min = min;
+    request.itvl_max = max;
+    request.latency = 0;
+    request.supervision_timeout = std::max<uint16_t>(desc.supervision_timeout, 100);
+    if (const int rc = ble_gap_update_params(desc.conn_handle, &request))
+        ESP_LOGW(tag, "%s interval request rc=%d", keys[role], rc);
+}
 std::atomic<uint64_t> publicBindings[3]{};
 ble_uuid16_t reportUuid = BLE_UUID16_INIT(0x2a4d);
 uint16_t outputHandles[3]{};
@@ -254,6 +271,8 @@ void nextReport(Peer& p) {
             fail(p, "identity assignment failed");
             return;
         }
+        recordTiming(role, desc);
+        if (role == 1) preferIntervals(role, desc);
         p.working = true;
         connectedMask.fetch_or(1U << role);
         if (manualRole == role) manualRole = -1;
@@ -391,6 +410,8 @@ int gap(ble_gap_event* e, void* arg) {
             if (!e->connect.status) {
                 peers[role] = {};
                 peers[role].handle = conn;
+                ble_gap_conn_desc d{};
+                if (!ble_gap_conn_find(conn, &d)) recordTiming(role, d);
             } else retryAt[role] = esp_timer_get_time() + 1500000;
         } else if (!e->connect.status) {
             ble_gap_conn_desc d{};
@@ -402,6 +423,7 @@ int gap(ble_gap_event* e, void* arg) {
             }
             clearMacReports();
             mac = conn;
+            recordTiming(macRole, d);
             ++generation;
             connectedMask.fetch_or(1U << macRole);
         }
@@ -428,6 +450,8 @@ int gap(ble_gap_event* e, void* arg) {
                 ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
             } else {
                 encrypted = true;
+                preferIntervals(macRole, d);
+                wakeRouter();
                 if (manualRole == macRole) manualRole = -1;
             }
         }
@@ -438,6 +462,7 @@ int gap(ble_gap_event* e, void* arg) {
         ESP_LOGI(tag, "Disconnected role=%d reason=%d", role, e->disconnect.reason);
         if (passkeyHandle == conn) passkeyHandle = -1;
         if (role >= 0) {
+            negotiated[role] = 0;
             peers[role] = {};
             connectedMask.fetch_and(uint8_t(~(1U << role)));
             retryAt[role] = esp_timer_get_time() + 1000000;
@@ -447,8 +472,21 @@ int gap(ble_gap_event* e, void* arg) {
             subscriptions = 0;
             connectedMask.fetch_and(uint8_t(~(1U << macRole)));
             mac = invalid;
+            negotiated[macRole] = 0;
             ++generation;
+            wakeRouter();
             clearMacReports();
+        }
+        break;
+    }
+    case BLE_GAP_EVENT_CONN_UPDATE: {
+        const auto conn = e->conn_update.conn_handle;
+        const auto id = uint8_t(role >= 0 ? role : macRole);
+        ble_gap_conn_desc d{};
+        if ((role >= 0 ? peers[role].handle : mac.load()) == conn && !ble_gap_conn_find(conn, &d)) {
+            recordTiming(id, d);
+            ESP_LOGI(tag, "%s interval units=%u latency=%u timeout units=%u rc=%d",
+                     keys[id], d.conn_itvl, d.conn_latency, d.supervision_timeout, e->conn_update.status);
         }
         break;
     }
@@ -460,6 +498,7 @@ int gap(ble_gap_event* e, void* arg) {
                     subscriptions.fetch_and(uint8_t(~(1U << i)));
                     ++generation;
                 }
+                wakeRouter();
             }
         }
         break;
@@ -587,6 +626,7 @@ void reset(int reason) {
     subscriptions = 0;
     mac = invalid;
     connectedMask = 0;
+    for (auto& timing : negotiated) timing = 0;
     ++generation;
     clearMacReports();
     for (uint8_t i = 0; i < 2; ++i) {
@@ -631,6 +671,10 @@ bool bleInit(const Config& c) {
 }
 bool bleReady() { return mac != invalid && encrypted && subscriptions == 7; }
 uint32_t bleGeneration() { return generation; }
+BleTiming bleTiming(uint8_t role) {
+    auto value = negotiated[role].load();
+    return {uint16_t(value), uint16_t(value >> 16), uint16_t(value >> 32)};
+}
 bool bleSend(Report id, const uint8_t* data, size_t count) {
     const auto epoch = generation.load();
     const auto handle = mac.load();

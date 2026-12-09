@@ -35,3 +35,5 @@ ESP32 切换时先检查新目标，再发送全释放报告、应用目标布�
 默认变量在 [device_profiles.h](src/config/device_profiles.h)。在 UART 执行 `wifi on` 可打开 [Web 配置](docs/WEB_CONFIG.md)，修改广播名称、输入设备名称和设备 A/B 的显式系统类型。改系统类型时布局动作跟随系统。保存后设备重启。调整源代码默认值后，既有 NVS 配置仍优先加载。
 
 宿主机测试执行 `./scripts/test.sh`。实机按 [硬件测试清单](docs/TESTING.md) 逐项验证，尤其检查三条 BLE 链路、休眠唤醒和切换延迟。仅支持 BLE HID，特殊报告和按键限制见 [兼容性](docs/LIMITATIONS.md)。
+
+0.1.1 的备用快捷键、无线诊断及鼠标性能统计见 [实机修复与复测](docs/FIELD_FIX_0.1.1.md)。

@@ -7,6 +7,7 @@
 #include "esp_netif.h"
 #include "esp_random.h"
 #include "esp_wifi.h"
+#include "nvs.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -74,14 +75,21 @@ esp_err_t api(httpd_req_t* req) {
                 requestReboot(!std::strcmp(act,"factory"));
                 ok = true;
             } else if (!std::strcmp(act,"debug")) {
-                bleDebug(); ok = true;
+                enableDiagnostics(); ok = true;
             } else if (cJSON_IsNumber(role) && role->valuedouble == role->valueint &&
                        role->valueint >= 0 && role->valueint <= 2) {
                 auto r = uint8_t(role->valueint);
                 if (!std::strcmp(act,"pair") && !bleBound(r)) { blePair(r); ok = true; }
                 if (!std::strcmp(act,"forget")) { bleForget(r); ok = true; }
                 if (!std::strcmp(act,"reconnect") && bleBound(r)) { bleReconnect(r); ok = true; }
-                if (!std::strcmp(act,"switch")) ok = requestSwitch(r);
+                if (!std::strcmp(act,"switch") && r < 2) {
+                    ok = requestSwitch(r);
+                    if (!ok) {
+                        cJSON_Delete(doc);
+                        httpd_resp_set_status(req, "503 Service Unavailable");
+                        return httpd_resp_sendstr(req, "SWITCH_BUSY");
+                    }
+                }
             }
         }
     }
@@ -91,7 +99,10 @@ esp_err_t api(httpd_req_t* req) {
 }
 }
 bool startWeb() {
-    if (server) return true;
+    if (server) {
+        std::printf("Wi-Fi ESP32-KM-Config / key %s / http://192.168.4.1\n", password);
+        return true;
+    }
     if (!wifiInitialized) {
         if (esp_netif_init() != ESP_OK || esp_event_loop_create_default() != ESP_OK) return false;
         if (!esp_netif_create_default_wifi_ap()) return false;
@@ -99,7 +110,17 @@ bool startWeb() {
         if (esp_wifi_init(&init) != ESP_OK) return false;
         wifiInitialized = true;
     }
-    std::snprintf(password, sizeof password, "%08" PRIx32 "%08" PRIx32, esp_random(), esp_random());
+    nvs_handle_t nvs;
+    if (nvs_open("km_config", NVS_READWRITE, &nvs) != ESP_OK) return false;
+    size_t length = sizeof password;
+    const auto read = nvs_get_str(nvs, "web_key", password, &length);
+    bool stored = read == ESP_OK && length == sizeof password;
+    if (read == ESP_ERR_NVS_NOT_FOUND) {
+        std::snprintf(password, sizeof password, "%08" PRIx32 "%08" PRIx32, esp_random(), esp_random());
+        stored = nvs_set_str(nvs, "web_key", password) == ESP_OK && nvs_commit(nvs) == ESP_OK;
+    }
+    nvs_close(nvs);
+    if (!stored) return false;
     wifi_config_t c{};
     std::strcpy(reinterpret_cast<char*>(c.ap.ssid), "ESP32-KM-Config");
     std::strcpy(reinterpret_cast<char*>(c.ap.password), password);

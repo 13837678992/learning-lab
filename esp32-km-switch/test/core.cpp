@@ -2,6 +2,8 @@
 #include "core/hid_router.h"
 #include "input/hid_parser.h"
 #include "output/descriptors.h"
+#include "output/usb_state.h"
+#include "core/perf.h"
 #include <algorithm>
 #include <cassert>
 #include <cstring>
@@ -16,11 +18,26 @@ struct Sent {
 };
 struct Wire : Transport {
     bool online[2]{true,true};
-    bool reject = false;
+    bool reject = false, usbOneAtATime = false, usbBusy = false, rejectBle = false;
+    int64_t now = 0;
+    unsigned motionDiscards = 0;
+    UsbState usb{true,true,true,false,true};
+    bool physicalUsb = false;
+    ReportRate mouseSent;
+    int64_t timeUs() override { return now; }
+    void motionDropped() override { ++motionDiscards; }
+    void pointerResult(Link, bool sent) override { if (sent) mouseSent.add(now); }
+    SwitchResult unavailable(Link l) override {
+        return l == Link::Usb && physicalUsb ? usb.unavailable() : SwitchResult::Unavailable;
+    }
     std::vector<Sent> reports;
-    bool ready(Link l) override { return online[int(l)]; }
+    bool ready(Link l) override { return l == Link::Usb && physicalUsb ? usb.available() : online[int(l)]; }
     bool send(Link l, Report id, const uint8_t* data, size_t n) override {
-        if (!ready(l) || reject) return false;
+        if (!ready(l) || reject || (l == Link::Ble && rejectBle)) return false;
+        if (l == Link::Usb && usbOneAtATime) {
+            if (usbBusy) return false;
+            usbBusy = true;
+        }
         reports.push_back({l,id,{data,data+n}});
         return true;
     }
@@ -175,15 +192,80 @@ void connectionAndMotion() {
     wire.reject = true;
     router.pointer({16,INT32_MAX,INT32_MIN,0,0});
     router.pointer({16,INT32_MAX,INT32_MIN,0,0});
-    assert(router.switchDevice(0) == SwitchResult::ReleaseFailed && router.active == 1);
+    assert(router.switchDevice(0) == SwitchResult::Ok && router.active == 0);
     wire.reject = false;
     router.poll();
-    assert(router.switchDevice(0) == SwitchResult::Ok);
+    assert(router.switchDevice(0) == SwitchResult::Same);
     wire.reports.clear();
     router.pointer({16,0,0,0,0});
-    assert(wire.reports.size() == 1 && zero(wire.reports.front()));
+    assert(wire.reports.empty()); // Held buttons were already neutralized.
+    router.pointer({0,0,0,0,0});
+    router.pointer({1,0,0,0,0});
     router.inputLost(false);
-    assert(zero(wire.reports.back()));
+    assert(wire.reports.size() == 2 && zero(wire.reports.back()));
+}
+void windowsEnumeration() {
+    Config c;
+    c.lastTarget = 0;
+    Wire wire;
+    wire.physicalUsb = wire.usbOneAtATime = true;
+    wire.usb = {true,true,false,false,false};
+    VendorAdapter vendor;
+    Router router(c,vendor,wire);
+    assert(!wire.usb.available());
+    assert(router.keyboard(key(3,0x45)) == ShortcutHit::Primary);
+    assert(router.last == SwitchResult::UsbNotMounted && router.active == 0);
+    assert(router.keyboard(key(3,0x45)) == ShortcutHit::None);
+    router.keyboard(key(3));
+    wire.usb.mounted = true;
+    wire.usb.suspended = true;
+    assert(router.keyboard(key(3,0x1f)) == ShortcutHit::Alternate);
+    assert(router.last == SwitchResult::UsbSuspended);
+    router.keyboard(key(3));
+    wire.usb.suspended = false;
+    assert(wire.usb.available() && !wire.usb.endpointReady);
+    wire.usbBusy = true;
+    wire.rejectBle = true; // Old link cannot submit releases yet.
+    wire.reports.clear();
+    assert(router.keyboard(key(3,0x45)) == ShortcutHit::Primary);
+    assert(router.active == 1 && router.last == SwitchResult::Ok && router.releasePending());
+    router.pointer({0,3,0,0,0});
+    assert(wire.reports.empty());
+    for (auto report : {Keys,Mouse,Consumer,Mouse}) {
+        wire.usbBusy = false;
+        const auto previous = wire.reports.size();
+        router.poll();
+        assert(wire.reports.size() == previous+1);
+        assert(wire.reports.back().link == Link::Usb && wire.reports.back().id == report);
+    }
+    assert(wire.reports.back().data[1] == 3);
+    wire.rejectBle = false;
+    router.keyboard(key(3));
+    assert(router.keyboard(key(3,0x1e)) == ShortcutHit::Alternate && router.active == 0);
+    router.keyboard({});
+    assert(router.keyboard(key(3,0x20)) == ShortcutHit::Wifi && router.active == 0);
+}
+void highRateMotion() {
+    Config c;
+    VendorAdapter vendor;
+    Wire wire;
+    Router router(c,vendor,wire);
+    router.poll();
+    wire.reports.clear();
+    for (int n = 0; n < 125; ++n) {
+        wire.now += 8000;
+        router.pointer({0, 1, -1, 0, 0});
+        router.poll();
+    }
+    assert(wire.mouseSent.count == 125 && wire.mouseSent.p95Ms() == 8);
+    assert(wire.mouseSent.meanMs() == 8 && wire.reports.size() == 125);
+    wire.reject = true;
+    router.pointer({0, 40, 0, 0, 0});
+    wire.now += 45000;
+    wire.reject = false;
+    router.pointer({0, 2, 0, 0, 0});
+    assert(wire.motionDiscards == 1 && wire.reports.back().data[1] == 2);
+    assert(std::count_if(wire.reports.begin(), wire.reports.end(), [](auto& r){ return r.data[1] == 40; }) == 0);
 }
 void descriptors() {
     HidMap parser;
@@ -212,5 +294,7 @@ int main() {
     layoutControl();
     connectionAndMotion();
     descriptors();
+    windowsEnumeration();
+    highRateMotion();
     std::cout << "PASS: configuration, routing, layout, connection recovery, HID descriptors\n";
 }

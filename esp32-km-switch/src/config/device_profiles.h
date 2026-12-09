@@ -14,11 +14,12 @@ struct Mapping { Layout input, output; uint8_t from, to; };
 
 constexpr Profile DEVICE_A{"MacBook", OS::Mac, Link::Ble, Action::FnA, {3, 0x44}};
 constexpr Profile DEVICE_B{"Windows-PC", OS::Windows, Link::Usb, Action::FnS, {3, 0x45}};
+constexpr Shortcut WIFI_SHORTCUT{3, 0x20}; // Ctrl+Shift+3
 constexpr char BLE_DEVICE_NAME[] = "ESP32-KM-Switch";
 constexpr char KEYBOARD_NAME[] = "";
 constexpr char MOUSE_NAME[] = "";
 struct Config {
-    uint32_t version = 1;
+    uint32_t version = 2;
     Profile profiles[2]{DEVICE_A, DEVICE_B};
     char bleName[32]{};
     char keyboardName[32]{};
@@ -31,6 +32,8 @@ struct Config {
     int8_t ledPin = -1;
     uint8_t ledActiveHigh = 1;
     Mapping maps[16]{};
+    alignas(4) Shortcut alternate[2]{{3, 0x1e}, {3, 0x1f}};
+    uint8_t wifiBoot = 0;
     constexpr Config() {
         for (unsigned i = 0; i < sizeof BLE_DEVICE_NAME; ++i) bleName[i] = BLE_DEVICE_NAME[i];
         for (unsigned i = 0; i < sizeof KEYBOARD_NAME; ++i) keyboardName[i] = KEYBOARD_NAME[i];
