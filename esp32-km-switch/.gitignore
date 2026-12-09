@@ -1,0 +1,5 @@
+.venv/
+.pio/
+managed_components/
+sdkconfig.esp32s3_n16r8
+build/
