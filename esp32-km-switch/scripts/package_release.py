@@ -56,7 +56,7 @@ timestamp = datetime.datetime.fromtimestamp(
     (build / "firmware.bin").stat().st_mtime, datetime.timezone.utc
 ).isoformat()
 lines = [
-    "# ESP32-KM-Switch 0.1.1", "", f"- 构建提交 `{commit}`",
+    "# ESP32-KM-Switch 0.1.2", "", f"- 构建提交 `{commit}`",
     f"- 固件文件时间（UTC）`{timestamp}`", f"- `{pio}`",
     f"- ESP-IDF 软件包 `{manifest['version']}`（ESP-IDF 5.5.0）",
     f"- `{info['chip']}`，{settings['flash_size']} Flash，{settings['flash_mode'].upper()}，{settings['flash_freq']}",

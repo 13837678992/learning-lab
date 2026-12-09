@@ -4,6 +4,7 @@
 #include "output/descriptors.h"
 #include "output/usb_state.h"
 #include "core/perf.h"
+#include "core/uart_line.h"
 #include <algorithm>
 #include <cassert>
 #include <cstring>
@@ -288,6 +289,20 @@ void descriptors() {
     for (size_t i=0;i<sizeof reportMap;++i) parser.parse(reportMap,i);
 }
 }
+void uartEditing() {
+    UartLine line;
+    std::vector<std::string> commands;
+    auto feed = [&](const std::string& bytes) {
+        for (auto ch : bytes)
+            if (line.feed(ch) == UartLine::Ready) commands.emplace_back(line.text());
+    };
+    feed("  \tlog ofx\bf \t\r\nstaZ\x7f" "tus\nswitch 0\rswitch 1\n\n");
+    assert((commands == std::vector<std::string>{"log off","status","switch 0","switch 1",""}));
+    feed(std::string(96, 'x') + "\bhelp");
+    assert(line.editing() && line.feed('\n') == UartLine::Overflow);
+    feed("help\n");
+    assert(!line.editing() && commands.back() == "help");
+}
 int main() {
     configuration();
     switching();
@@ -296,5 +311,6 @@ int main() {
     descriptors();
     windowsEnumeration();
     highRateMotion();
+    uartEditing();
     std::cout << "PASS: configuration, routing, layout, connection recovery, HID descriptors\n";
 }

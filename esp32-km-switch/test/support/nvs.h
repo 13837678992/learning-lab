@@ -9,3 +9,7 @@ int nvs_set_blob(nvs_handle_t, const char*, const void*, size_t);
 int nvs_erase_key(nvs_handle_t, const char*);
 int nvs_commit(nvs_handle_t);
 void nvs_close(nvs_handle_t);
+#include <cstdint>
+using esp_err_t = int;
+int nvs_get_u16(nvs_handle_t, const char*, uint16_t*);
+int nvs_set_u16(nvs_handle_t, const char*, uint16_t);

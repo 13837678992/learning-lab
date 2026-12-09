@@ -14,6 +14,7 @@ struct InputEvent {
 void postInput(const InputEvent&);
 void wakeRouter();
 void enableDiagnostics();
+void bleCallbackTiming(int64_t elapsedUs);
 UsbState usbState();
 void usbPointerComplete(bool ok);
 bool usbInit();
@@ -30,7 +31,8 @@ void blePair(uint8_t role);
 void bleForget(uint8_t role);
 void blePasskey(uint32_t passkey);
 void bleReconnect(uint8_t role);
-void bleDebug();
+void bleDebug(int64_t until);
+void setBleDiag(bool enabled);
 bool bleConnected(uint8_t role);
 bool bleBound(uint8_t role);
 void bleIdentity(uint8_t role, char (&out)[24]);

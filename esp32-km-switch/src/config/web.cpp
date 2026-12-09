@@ -98,9 +98,9 @@ esp_err_t api(httpd_req_t* req) {
     return httpd_resp_sendstr(req, "Accepted");
 }
 }
-bool startWeb() {
+bool startWeb(bool showKey) {
     if (server) {
-        std::printf("Wi-Fi ESP32-KM-Config / key %s / http://192.168.4.1\n", password);
+        if (showKey) std::printf("Wi-Fi ESP32-KM-Config / key %s / http://192.168.4.1\n", password);
         return true;
     }
     if (!wifiInitialized) {
@@ -144,8 +144,9 @@ bool startWeb() {
     for (const auto& e : endpoints) {
         if (httpd_register_uri_handler(server, &e) != ESP_OK) { stopWeb(); return false; }
     }
+    ESP_LOGI("km-wifi", "Configuration AP started");
     // UART is the physical authorization boundary for configuration.
-    std::printf("Wi-Fi ESP32-KM-Config / key %s / http://192.168.4.1\n", password);
+    if (showKey) std::printf("Wi-Fi ESP32-KM-Config / key %s / http://192.168.4.1\n", password);
     return true;
 }
 void stopWeb() {
@@ -154,5 +155,6 @@ void stopWeb() {
     server = nullptr;
     esp_wifi_stop();
     std::memset(password, 0, sizeof password);
+    ESP_LOGI("km-wifi", "Configuration AP stopped");
 }
 }

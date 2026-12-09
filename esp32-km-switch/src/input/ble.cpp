@@ -1,4 +1,5 @@
 #include "runtime.h"
+#include "config/logging.h"
 #include "esp_random.h"
 #include <cinttypes>
 #include "output/descriptors.h"
@@ -68,6 +69,12 @@ std::atomic<bool> encrypted{false};
 std::atomic<uint8_t> subscriptions{0}, connectedMask{0};
 std::atomic<uint32_t> generation{0};
 std::atomic<int64_t> debugUntil{0};
+std::atomic<bool> bleDiag{false};
+int64_t nextHidSample = 0;
+bool macIntervalRequested = false;
+bool intervalRetry[3]{};
+int64_t retryIntervalAt[3]{};
+
 std::atomic<uint64_t> negotiated[3]{};
 void recordTiming(uint8_t role, const ble_gap_conn_desc& desc) {
     negotiated[role] = uint64_t(desc.conn_itvl) | (uint64_t(desc.conn_latency) << 16) |
@@ -82,8 +89,13 @@ void preferIntervals(uint8_t role, const ble_gap_conn_desc& desc) {
     request.itvl_max = max;
     request.latency = 0;
     request.supervision_timeout = std::max<uint16_t>(desc.supervision_timeout, 100);
-    if (const int rc = ble_gap_update_params(desc.conn_handle, &request))
+    if (const int rc = ble_gap_update_params(desc.conn_handle, &request)) {
+        if ((rc == BLE_HS_EBUSY || rc == BLE_HS_EALREADY) && !intervalRetry[role]) {
+            intervalRetry[role] = true;
+            retryIntervalAt[role] = esp_timer_get_time() + 500000;
+        }
         ESP_LOGW(tag, "%s interval request rc=%d", keys[role], rc);
+    }
 }
 std::atomic<uint64_t> publicBindings[3]{};
 ble_uuid16_t reportUuid = BLE_UUID16_INIT(0x2a4d);
@@ -311,7 +323,8 @@ int mapRead(uint16_t conn, const ble_gatt_error* err, ble_gatt_attr* a, void* ar
         return 0;
     }
     ESP_LOGI(tag, "%s Report Map length=%u", keys[role], unsigned(bytes.size()));
-    if (esp_timer_get_time() < debugUntil) ESP_LOG_BUFFER_HEX_LEVEL(tag, bytes.data(), bytes.size(), ESP_LOG_INFO);
+    if (hidLogsEnabled() && esp_timer_get_time() < debugUntil)
+        ESP_LOGI("km-hid-in", "%s descriptor fields initialized, length=%u", keys[role], unsigned(bytes.size()));
     if (p.protocol) {
         const uint8_t reportMode = 1;
         const int rc = ble_gattc_write_no_rsp_flat(conn, p.protocol, &reportMode, 1);
@@ -450,7 +463,7 @@ int gap(ble_gap_event* e, void* arg) {
                 ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
             } else {
                 encrypted = true;
-                preferIntervals(macRole, d);
+                macIntervalRequested = false;
                 wakeRouter();
                 if (manualRole == macRole) manualRole = -1;
             }
@@ -458,6 +471,9 @@ int gap(ble_gap_event* e, void* arg) {
         break;
     }
     case BLE_GAP_EVENT_DISCONNECT: {
+        const auto id = uint8_t(role >= 0 ? role : macRole);
+        retryIntervalAt[id] = 0;
+        intervalRetry[id] = false;
         const auto conn = e->disconnect.conn.conn_handle;
         ESP_LOGI(tag, "Disconnected role=%d reason=%d", role, e->disconnect.reason);
         if (passkeyHandle == conn) passkeyHandle = -1;
@@ -485,7 +501,8 @@ int gap(ble_gap_event* e, void* arg) {
         ble_gap_conn_desc d{};
         if ((role >= 0 ? peers[role].handle : mac.load()) == conn && !ble_gap_conn_find(conn, &d)) {
             recordTiming(id, d);
-            ESP_LOGI(tag, "%s interval units=%u latency=%u timeout units=%u rc=%d",
+            if (bleDiag || e->conn_update.status)
+                ESP_LOGI(tag, "%s interval units=%u latency=%u timeout units=%u rc=%d",
                      keys[id], d.conn_itvl, d.conn_latency, d.supervision_timeout, e->conn_update.status);
         }
         break;
@@ -502,7 +519,8 @@ int gap(ble_gap_event* e, void* arg) {
             }
         }
         break;
-    case BLE_GAP_EVENT_NOTIFY_RX:
+    case BLE_GAP_EVENT_NOTIFY_RX: {
+        const auto callbackStart = esp_timer_get_time();
         if (role >= 0 && peers[role].working) {
             auto& p = peers[role];
             uint8_t data[512];
@@ -513,8 +531,7 @@ int gap(ble_gap_event* e, void* arg) {
                 Input in;
                 if (p.parser.decode(r.id, data, count, in)) {
                     const bool pointerOnly = in.mouse && !in.keyboard && !in.media && !in.vendor;
-                    if (pointerOnly && esp_timer_get_time() < debugUntil)
-                        ESP_LOG_BUFFER_HEX_LEVEL(tag, data, count, ESP_LOG_INFO);
+
                     in.keyboard &= role == 0;
                     in.mouse &= role == 1;
                     in.media &= role == 0;
@@ -544,24 +561,30 @@ int gap(ble_gap_event* e, void* arg) {
                                 if (state.usage) { in.consumer = state.usage; break; }
                     }
                     postInput({InputEvent::Report, uint8_t(role), in});
-                    if (esp_timer_get_time() < debugUntil)
-                        ESP_LOGI(tag, "HID diagnostic role=%d id=%u bytes=%u vendor=%d",
+                    if (callbackStart >= nextHidSample && callbackStart < debugUntil && hidLogsEnabled()) {
+                        nextHidSample = callbackStart + 1000000;
+                        ESP_LOGI("km-hid-in", "HID metadata role=%d id=%u bytes=%u vendor=%d",
                                  role, r.id, count, in.vendor);
+                        if (pointerOnly && in.mouse)
+                            ESP_LOG_BUFFER_HEX_LEVEL("km-hid-in", data, std::min<int>(count, 16), ESP_LOG_INFO);
+                    }
+                    if (in.mouse) bleCallbackTiming(esp_timer_get_time() - callbackStart);
                 }
                 break;
             }
         }
         break;
+    }
     case BLE_GAP_EVENT_PASSKEY_ACTION: {
         ble_sm_io io{};
         io.action = e->passkey.params.action;
         if (io.action == BLE_SM_IOACT_DISP) {
             io.passkey = esp_random() % 1000000;
-            ESP_LOGI(tag, "Pairing passkey: %06" PRIu32, io.passkey);
+            pairingNotice(io.passkey);
             ble_sm_inject_io(e->passkey.conn_handle, &io);
         } else if (io.action == BLE_SM_IOACT_INPUT) {
             passkeyHandle = e->passkey.conn_handle;
-            ESP_LOGI(tag, "Enter pairing code on UART with: passkey 123456");
+            pairingNotice(-1);
         }
         break;
     }
@@ -573,6 +596,18 @@ int gap(ble_gap_event* e, void* arg) {
 void maintenance(ble_npl_event*) {
     if (synced) {
         const auto now = esp_timer_get_time();
+        if (bleReady() && !macIntervalRequested) {
+            macIntervalRequested = true;
+            ble_gap_conn_desc desc{};
+            if (!ble_gap_conn_find(mac, &desc)) preferIntervals(macRole, desc);
+        }
+        for (uint8_t role : {uint8_t(1), macRole}) {
+            if (!retryIntervalAt[role] || now < retryIntervalAt[role]) continue;
+            retryIntervalAt[role] = 0;
+            ble_gap_conn_desc desc{};
+            if (!ble_gap_conn_find(role == macRole ? mac.load() : peers[1].handle, &desc))
+                preferIntervals(role, desc);
+        }
         int request = forgetRequest.exchange(-1);
         if (request >= 0) {
             if (allowedRole == request) allowedRole = -1;
@@ -627,6 +662,9 @@ void reset(int reason) {
     mac = invalid;
     connectedMask = 0;
     for (auto& timing : negotiated) timing = 0;
+    for (auto& retry : intervalRetry) retry = false;
+    for (auto& when : retryIntervalAt) when = 0;
+    macIntervalRequested = false;
     ++generation;
     clearMacReports();
     for (uint8_t i = 0; i < 2; ++i) {
@@ -694,7 +732,8 @@ void bleReconnect(uint8_t role) { if (role < 3) reconnectRequest = role; }
 void blePasskey(uint32_t passkey) { if (passkey <= 999999) passkeyRequest = passkey; }
 bool bleConnected(uint8_t role) { return connectedMask & (1U << role); }
 bool bleBound(uint8_t role) { return role < 3 && publicBindings[role] != 0; }
-void bleDebug() { debugUntil = esp_timer_get_time() + 10000000; }
+void bleDebug(int64_t until) { debugUntil = until; }
+void setBleDiag(bool enabled) { bleDiag = enabled; }
 void bleIdentity(uint8_t role, char (&out)[24]) {
     const auto v = role < 3 ? publicBindings[role].load() : 0;
     if (!v) { out[0] = 0; return; }

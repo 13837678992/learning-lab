@@ -1,7 +1,7 @@
 #pragma once
 #include "storage.h"
 namespace km {
-bool startWeb();
+bool startWeb(bool showKey = false);
 void stopWeb();
 cJSON* runtimeStatus();
 Config currentConfig();

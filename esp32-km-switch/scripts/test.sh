@@ -16,3 +16,6 @@ fi
     -Itest/support -I"$json" src/config/storage.cpp src/config/device_profiles.cpp \
     test/storage.cpp "$tmp/cJSON.o" -o "$tmp/storage"
 "$tmp/storage"
+"${CXX:-clang++}" -std=c++17 -Wall -Wextra -Werror -fsanitize=undefined -Isrc \
+    -Itest/support src/config/logging.cpp test/logging.cpp -o "$tmp/logging"
+"$tmp/logging"
