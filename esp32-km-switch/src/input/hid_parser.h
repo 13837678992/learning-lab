@@ -6,6 +6,7 @@ struct Input {
     Keyboard keys{};
     Pointer pointer{};
     uint16_t consumer = 0;
+    uint8_t buttonMask = 0;
     bool keyboard = false, mouse = false, media = false, vendor = false;
 };
 class HidMap {

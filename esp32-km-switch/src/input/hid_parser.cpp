@@ -91,6 +91,7 @@ bool HidMap::decode(uint8_t id, const uint8_t* data, size_t count, Input& out) c
             } else if (u >= 1 && u <= 3) keys = 7;
         } else if (page == 9 && u >= 1 && u <= 5) {
             out.mouse = true;
+            out.buttonMask |= 1U << (u - 1);
             if (raw) out.pointer.buttons |= 1U << (u - 1);
         } else if (page == 1 && f.relative && (u == 0x30 || u == 0x31 || u == 0x38)) {
             out.mouse = true;

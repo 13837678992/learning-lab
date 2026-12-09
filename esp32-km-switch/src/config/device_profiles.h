@@ -24,6 +24,7 @@ struct Config {
     char keyboardName[32]{};
     char mouseName[32]{};
     Layout input = Layout::Windows;
+    Layout lastOutput = Layout::Unknown;
     Strategy strategy = Strategy::Auto;
     uint8_t defaultTarget = 1, lastTarget = 1;
     uint8_t reconnect = 1, remember = 1;

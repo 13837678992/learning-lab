@@ -118,6 +118,7 @@ bool importConfig(const cJSON* json, Config& config) {
     }
     if (!valid(c)) return false;
     c.lastTarget = config.lastTarget;
+    c.lastOutput = config.lastOutput;
     config = c;
     return true;
 }

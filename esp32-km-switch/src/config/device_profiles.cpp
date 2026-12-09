@@ -8,7 +8,7 @@ bool valid(const Config& c) {
         return true;
     };
     if (c.version != 1 || c.defaultTarget > 1 || c.lastTarget > 1 ||
-        c.input > Layout::Windows || c.strategy > Strategy::Vendor ||
+        c.input > Layout::Windows || c.lastOutput > Layout::Windows || c.strategy > Strategy::Vendor ||
         c.remember > 1 || c.reconnect > 1 || c.ledActiveHigh > 1 ||
         (c.ledPin != -1 && c.ledPin != 2 && c.ledPin != 48) ||
         !name(c.bleName) || !c.bleName[0] || !name(c.keyboardName) || !name(c.mouseName)) return false;

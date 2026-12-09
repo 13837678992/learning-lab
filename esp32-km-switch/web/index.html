@@ -16,7 +16,7 @@ button{margin:.25rem .35rem .25rem 0;cursor:pointer}textarea{width:100%;box-sizi
 <form id="login"><label>配置密钥<input id="key" type="password" required autocomplete="off"></label><button>打开配置</button></form>
 <output id="notice" role="status"></output>
 <main hidden id="content">
-<section><h2>连接与转发</h2><output id="status"></output><div id="devices"></div></section>
+<section><h2>连接与转发</h2><output id="status"></output><button id="switch-a">切换到设备 A</button><button id="switch-b">切换到设备 B</button><div id="devices"></div></section>
 <form id="settings">
 <section><h2>输入设备</h2><div id="inputs" class="grid"></div></section>
 <section><h2>输出设备</h2><div id="profiles" class="grid"></div></section>
@@ -124,6 +124,7 @@ async function refresh() {
         `实际输入 ${layoutNames[s.input]} · 当前输出 ${layoutNames[s.output]} · ${['FN_A','FN_S'][p.action]}\n` +
         `${applyNames[s.apply]} · 厂商协议${s.vendorSupported ? '可用' : '尚无适配'}\n` +
         `${messages[s.result]} · 最近成功切换（开机后）${s.lastSwitchMs} ms\n` +
+        (s.failure > 1 ? `最近失败 ${messages[s.failure]}\n` : '') +
         `USB ${s.usbReady ? '就绪' : '不可用'} · BLE HID ${s.bleReady ? '就绪' : '等待加密及订阅'}`;
     s.devices.forEach((d,i) => {
         let line = by('status-device-' + i);
@@ -173,6 +174,8 @@ by('import').onclick = task(async () => {
     await api('/config',JSON.parse(await file.text()));
     notice('配置已导入。设备正在重启。');
 });
+by('switch-a').onclick = task(() => action('switch',0));
+by('switch-b').onclick = task(() => action('switch',1));
 by('debug').onclick = task(() => action('debug'));
 by('reboot').onclick = task(() => action('reboot'));
 by('factory').onclick = task(() => {

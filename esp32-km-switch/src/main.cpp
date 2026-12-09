@@ -6,6 +6,10 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "nvs_flash.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -24,7 +28,7 @@ struct State {
     uint8_t active = 0;
     Layout input = Layout::Unknown, output = Layout::Unknown;
     Apply apply = Apply::InputUnknown;
-    SwitchResult result = SwitchResult::Same;
+    SwitchResult result = SwitchResult::Same, failure = SwitchResult::Same;
     int64_t switchedAt = 0;
     bool ready = false;
 } status;
@@ -118,6 +122,7 @@ cJSON* runtimeStatus() {
     cJSON_AddNumberToObject(root,"output",int(s.output));
     cJSON_AddNumberToObject(root,"apply",int(s.apply));
     cJSON_AddNumberToObject(root,"result",int(s.result));
+    cJSON_AddNumberToObject(root,"failure",int(s.failure));
     cJSON_AddNumberToObject(root,"lastSwitchMs",s.switchedAt / 1000);
     cJSON_AddBoolToObject(root,"ready",s.ready);
     cJSON_AddBoolToObject(root,"usbReady",usbReady());
@@ -154,6 +159,7 @@ void run() {
     Router router(config, vendor, transport);
     uint32_t usbEpoch = usbGeneration(), bleEpoch = bleGeneration();
     unsigned published = 0;
+    bool lastUsbReady = false, lastBleReady = false;
     int64_t saveAt = 0;
     ESP_LOGI("km","v0.1.0 started; type status or wifi on on UART");
     for (;;) {
@@ -186,10 +192,18 @@ void run() {
             published = router.switches;
             saveAt = config.remember ? now + 2000000 : 0;
             config.lastTarget = router.active;
+            config.lastOutput = router.layout.output;
         }
         status.active = router.active;
         status.input = router.layout.input;
         status.output = router.layout.output;
+        if (router.last != status.result && router.last >= SwitchResult::Unavailable) {
+            status.failure = router.last;
+            ESP_LOGW("km","Switch failed reason=%d layout=%d", int(router.last), int(router.layout.last));
+        }
+        if (router.last != status.result && router.last == SwitchResult::Ok)
+            ESP_LOGI("km","Target=%u input=%d output=%d layout=%d",
+                     status.active, int(router.layout.input), int(router.layout.output), int(router.layout.last));
         status.result = router.last;
         status.apply = router.layout.last;
         status.ready = transport.ready(config.profiles[router.active].link);
@@ -198,6 +212,14 @@ void run() {
             saveAt = 0;
         }
         xSemaphoreGive(stateLock);
+        if (usbReady() != lastUsbReady) {
+            lastUsbReady = usbReady();
+            ESP_LOGI("km","USB HID %s", lastUsbReady ? "ready" : "offline");
+        }
+        if (bleReady() != lastBleReady) {
+            lastBleReady = bleReady();
+            ESP_LOGI("km","BLE HID output %s", lastBleReady ? "ready" : "offline");
+        }
         if (config.ledPin >= 0)
             gpio_set_level(gpio_num_t(config.ledPin), status.ready == bool(config.ledActiveHigh));
         if (rebootPending && now >= rebootAt) {

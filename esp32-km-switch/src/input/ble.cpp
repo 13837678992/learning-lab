@@ -36,10 +36,13 @@ struct ReportChar {
     uint16_t value = 0, end = 0, cccd = 0, reference = 0;
     uint8_t id = 0;
     bool input = false;
+    Keyboard keys{};
+    uint16_t usage = 0;
 };
 struct Peer {
     uint16_t handle = invalid, map = 0, serviceEnd = 0, protocol = 0;
     bool started = false, working = false;
+    uint8_t buttons = 0;
     std::vector<ReportChar> reports;
     size_t index = 0;
     HidMap parser;
@@ -389,8 +392,10 @@ int gap(ble_gap_event* e, void* arg) {
             ++generation;
             connectedMask.fetch_or(1U << macRole);
         }
-        if (!e->connect.status && ble_gap_security_initiate(conn))
-            ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+        if (!e->connect.status) {
+            auto rc = ble_gap_security_initiate(conn);
+            if (rc && rc != BLE_HS_EALREADY) ble_gap_terminate(conn, BLE_ERR_REM_USER_CONN_TERM);
+        }
         break;
     }
     case BLE_GAP_EVENT_ENC_CHANGE: {
@@ -447,11 +452,11 @@ int gap(ble_gap_event* e, void* arg) {
         break;
     case BLE_GAP_EVENT_NOTIFY_RX:
         if (role >= 0 && peers[role].working) {
-            const auto& p = peers[role];
+            auto& p = peers[role];
             uint8_t data[512];
             const auto count = OS_MBUF_PKTLEN(e->notify_rx.om);
             if (count > sizeof data || os_mbuf_copydata(e->notify_rx.om, 0, count, data)) break;
-            for (const auto& r : p.reports) {
+            for (auto& r : p.reports) {
                 if (!r.input || r.value != e->notify_rx.attr_handle) continue;
                 Input in;
                 if (p.parser.decode(r.id, data, count, in)) {
@@ -461,6 +466,31 @@ int gap(ble_gap_event* e, void* arg) {
                     in.keyboard &= role == 0;
                     in.mouse &= role == 1;
                     in.media &= role == 0;
+                    if (in.mouse) {
+                        p.buttons = (p.buttons & ~in.buttonMask) | in.pointer.buttons;
+                        in.pointer.buttons = p.buttons;
+                    }
+                    if (in.keyboard) {
+                        r.keys = in.keys;
+                        in.keys = {};
+                        auto dest = in.keys.begin() + 2;
+                        bool rollover = false;
+                        for (const auto& state : p.reports) {
+                            in.keys[0] |= state.keys[0];
+                            for (auto it = state.keys.begin() + 2; it != state.keys.end(); ++it) {
+                                if (!*it || std::find(in.keys.begin() + 2, dest, *it) != dest) continue;
+                                if (*it < 4 || dest == in.keys.end()) { rollover = true; break; }
+                                *dest++ = *it;
+                            }
+                        }
+                        if (rollover) std::fill(in.keys.begin() + 2, in.keys.end(), 1);
+                    }
+                    if (in.media) {
+                        r.usage = in.consumer;
+                        if (!in.consumer)
+                            for (const auto& state : p.reports)
+                                if (state.usage) { in.consumer = state.usage; break; }
+                    }
                     postInput({InputEvent::Report, uint8_t(role), in});
                     if (esp_timer_get_time() < debugUntil)
                         ESP_LOGI(tag, "HID diagnostic role=%d id=%u bytes=%u vendor=%d",
@@ -537,6 +567,21 @@ void maintenance(ble_npl_event*) {
     }
     ble_npl_callout_reset(&tick, ble_npl_time_ms_to_ticks32(250));
 }
+void reset(int reason) {
+    synced = false;
+    connecting = -1;
+    encrypted = false;
+    subscriptions = 0;
+    mac = invalid;
+    connectedMask = 0;
+    ++generation;
+    clearMacReports();
+    for (uint8_t i = 0; i < 2; ++i) {
+        peers[i] = {};
+        postInput({InputEvent::Lost, i, {}});
+    }
+    ESP_LOGW(tag, "Controller reset: %d", reason);
+}
 void sync() {
     synced = !ble_hs_id_infer_auto(0, &addressType);
     if (!synced) ESP_LOGE(tag, "BLE address unavailable");
@@ -557,6 +602,7 @@ bool bleInit(const Config& c) {
     ble_svc_gatt_init();
     ble_svc_gap_device_name_set(c.bleName);
     ble_hs_cfg.sync_cb = sync;
+    ble_hs_cfg.reset_cb = reset;
     ble_hs_cfg.sm_bonding = 1;
     ble_hs_cfg.sm_sc = 1;
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_ONLY;
