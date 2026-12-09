@@ -15,6 +15,10 @@ const errors = []
 const button = (scope, name) => scope.locator('button').filter({ hasText: new RegExp(`^\\s*${name}\\s*$`) })
 const vm = page => page.locator('.msr-page').evaluate(el => ({ view: el.__vue__.currentView, dirty: el.__vue__.isDirty, version: el.__vue__.editingReport && el.__vue__.editingReport.version }))
 const waitView = (page, view) => page.waitForFunction(view => { const instance = document.querySelector('.msr-page').__vue__; return instance.currentView === view && !instance.pageLoading && !instance.listLoading && !instance.listActionBusy && !instance.saveBusy && !instance.publishBusy }, view)
+const openReportList = async page => {
+ await page.getByRole('tab', { name: '月度策略报告', exact: true }).click()
+ await waitView(page, 'list')
+}
 const reportRow = (page, month) => page.locator('.msr-table tbody tr').filter({hasText: `${month.slice(0, 4)}年${Number(month.slice(4))}月月度资产配置策略报告`})
 const check = async (name, action) => { try { await action() } catch (error) { console.log('失败：', name); console.log(await testPage.locator('body').innerText()); await testPage.screenshot({path:path.join(artifacts, '失败页面.png'),fullPage:true}); throw error } passed.push(name); console.log('通过：', name) }
 let browser, testPage
@@ -26,7 +30,7 @@ let browser, testPage
  page.on('pageerror', error => errors.push(error.message))
  page.on('request', request => { if (request.url().includes('/api/mr/')) errors.push(`不应连接后端：${request.url()}`) })
  await page.goto(process.env.MR_DEMO_URL || 'http://127.0.0.1:8088')
- await waitView(page, 'list')
+ await openReportList(page)
  await check('默认列表与分页', async () => {
   assert.equal(await page.locator('.msr-table tbody tr').count(),10)
   await page.locator('.el-pagination .btn-next').click()
@@ -155,7 +159,7 @@ let browser, testPage
   assert.equal((await vm(page)).view,'confirm')
   await button(page,'保存草稿').click();await waitView(page,'confirm')
   assert.equal((await vm(page)).dirty,false)
-  await page.reload();await waitView(page,'list')
+  await page.reload();await openReportList(page)
   await button(reportRow(page,'202612'),'编辑').click();await waitView(page,'confirm')
   assert.equal(await page.locator('#msr-title-marketReview').inputValue(),'浏览器验收：实时标题')
  })
@@ -209,7 +213,7 @@ let browser, testPage
   await button(page,'返回列表').click();await waitView(page,'list')
  })
  await check('两个页面编辑同一报告：旧版本提示冲突，刷新才能继续', async () => {
-  const second=await context.newPage();await second.goto(process.env.MR_DEMO_URL || 'http://127.0.0.1:8088');await waitView(second,'list')
+  const second=await context.newPage();await second.goto(process.env.MR_DEMO_URL || 'http://127.0.0.1:8088');await openReportList(second)
   await button(reportRow(page,'202612'),'编辑').click();await waitView(page,'confirm')
   await button(reportRow(second,'202612'),'编辑').click();await waitView(second,'confirm')
   await second.locator('#msr-title-marketReview').fill('其他页面的已保存草稿')
@@ -227,7 +231,7 @@ let browser, testPage
   await button(reportRow(page,'202610'),'重新解析').click()
   await page.locator('.el-message-box').waitFor()
   await button(page.locator('.el-message-box'),'确认解析').click();await waitView(page,'upload')
-  await page.reload();await waitView(page,'list')
+  await page.reload();await openReportList(page)
   await page.waitForFunction(()=>{const v=document.querySelector('.msr-page').__vue__;return v.records.some(r=>r.reportMonth==='202610'&&r.status===v.states.PENDING)&&!v.listLoading})
   await button(reportRow(page,'202610'),'预览').click();await waitView(page,'preview')
   assert.match(await page.locator('.msr-preview-description').innerText(),/草稿预览/)
