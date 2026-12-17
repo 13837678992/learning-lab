@@ -65,9 +65,22 @@ function scoreRecord(rec, term) {
   score = Math.max(score, tier(rec.routePath.toLowerCase(), term, WEIGHTS.routePathExact, WEIGHTS.routePathPrefix, WEIGHTS.routePathIncludes));
   score = Math.max(score, tier(rec.fileName.toLowerCase(), term, WEIGHTS.fileNameExact, WEIGHTS.fileNamePrefix, WEIGHTS.fileNameIncludes));
 
-  if (rec.component.toLowerCase().includes(term)) score = Math.max(score, WEIGHTS.componentIncludes);
-  if (rec.relativeFile.toLowerCase().includes(term)) score = Math.max(score, WEIGHTS.relativeIncludes);
-  if (rec.keywords.includes(term)) score = Math.max(score, WEIGHTS.keywordExact);
+  if ((rec.component || '').toLowerCase().includes(term)) score = Math.max(score, WEIGHTS.componentIncludes);
+  if ((rec.relativeFile || '').toLowerCase().includes(term)) score = Math.max(score, WEIGHTS.relativeIncludes);
+  if (Array.isArray(rec.altTitles)) {
+    for (const alt of rec.altTitles) {
+      if (!alt) continue;
+      const hit = tier(alt.toLowerCase(), term, WEIGHTS.titleExact - 10, WEIGHTS.titlePrefix - 10, WEIGHTS.titleIncludes - 10);
+      score = Math.max(score, hit);
+    }
+  }
+  if (rec.menuTrail) {
+    score = Math.max(score, tier(rec.menuTrail.toLowerCase(), term, WEIGHTS.titleIncludes - 20, WEIGHTS.titleIncludes - 20, WEIGHTS.titleIncludes - 20));
+  }
+  if (rec.menuUrlRaw) {
+    score = Math.max(score, tier(rec.menuUrlRaw.toLowerCase(), term, WEIGHTS.routePathExact - 10, WEIGHTS.routePathPrefix - 10, WEIGHTS.routePathIncludes - 10));
+  }
+  if (Array.isArray(rec.keywords) && rec.keywords.includes(term)) score = Math.max(score, WEIGHTS.keywordExact);
 
   return score;
 }

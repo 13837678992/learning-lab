@@ -52,12 +52,16 @@ class RouterIndex {
 
   /**
    * 用新记录替换某 router 文件的旧记录（增量更新的核心）。
+   * 若 record.id 已存在且属于其它 routerFile（跨文件合并/菜单去重），保留先到者。
    * @param {string} routerFile
    * @param {RouteRecord[]} records
    */
   replaceRouterFile(routerFile, records) {
     this.removeByRouterFile(routerFile);
-    for (const record of records) this.add(record);
+    for (const record of records) {
+      if (this.records.has(record.id)) continue;
+      this.add(record);
+    }
   }
 
   /** @param {string} id @returns {RouteRecord | undefined} */

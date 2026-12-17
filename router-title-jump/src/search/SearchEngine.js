@@ -18,7 +18,10 @@ const { scoreRecord } = require('./scoring');
  * @param {RouteRecord} b
  */
 function byTitle(a, b) {
-  return a.title.localeCompare(b.title, 'zh-CN');
+  const t = (a.title || '').localeCompare(b.title || '', 'zh-CN');
+  if (t !== 0) return t;
+  // 同标题：按路由 path / 来源文件稳定排序，便于区分同名不同路由。
+  return (a.routePath || '').localeCompare(b.routePath || '');
 }
 
 /**

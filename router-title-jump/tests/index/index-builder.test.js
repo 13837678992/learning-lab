@@ -35,8 +35,17 @@ test('IndexBuilder: 解析 fixture 路由并组装出可跳转记录', () => {
   assert.ok(byTitle.get('首页').keywords.length > 0);
 });
 
-test('IndexBuilder: 无法解析文件的路由被跳过（不产生死记录）', () => {
+test('IndexBuilder: 组件文件不存在时保留降级记录（跳转路由定义文件）', () => {
   const code = `export default [{ path: '/x', title: '缺失', component: () => import('@/nope/missing.vue') }];`;
+  const records = buildRecordsForFile(code, ROUTER_FILE, ROOT);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].jumpType, 'router');
+  assert.equal(records[0].absoluteFile, ROUTER_FILE);
+  assert.equal(records[0].title, '缺失');
+});
+
+test('IndexBuilder: 无标题且无组件时过滤', () => {
+  const code = `export default [{ path: '/x' }, { path: '/y', meta: {} }];`;
   const records = buildRecordsForFile(code, ROUTER_FILE, ROOT);
   assert.equal(records.length, 0);
 });
