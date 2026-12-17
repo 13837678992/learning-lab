@@ -29,7 +29,7 @@ function parse(code) {
     allowImportExportEverywhere: true,
     allowUndeclaredExports: true,
     errorRecovery: true,
-    plugins: ['jsx', 'typescript'],
+    plugins: ['jsx', 'typescript', 'decorators-legacy'],
   });
 }
 
