@@ -56,6 +56,7 @@
 | `rust_lib` | Rust 库项目，包含 WebAssembly 缩略图生成模块（wasm-bindgen + image）。 |
 | `playwright_demo` | Playwright 端到端自动化测试练习。 |
 | `api-debug-toolkit` | **API Debug Toolkit — API 接口联调工具集**。内网前后端联调台账：登记接口报错与接口缺失、后端代发请求做「测试运行」、接口请求一键解析（fetch/cURL）、人员与 IP 管理、内置 nginx 前端代理可视化管理、代码块收藏、记录留言与 WebSocket 实时同步。前端 React 19 + TypeScript + Vite + Ant Design，后端 Go 标准库 + SQLite（纯 Go 驱动），单 exe 绿色分发。上游项目为 [DevTool](https://gitee.com/su-zihan12138/devtool)，源码来源与版权信息见 [UPSTREAM.md](api-debug-toolkit/UPSTREAM.md)。<br>[子项目文档](api-debug-toolkit/README.md) · [v1.0.0 下载](https://github.com/13837678992/learning-lab/releases/tag/api-debug-toolkit-v1.0.0) |
+| `instagram-downloader` | **Instagram Downloader**。轻量、免费、本地运行的 macOS 原生 Instagram 图片下载工具（Swift + SwiftUI，Apple Silicon / macOS 15+），使用 gallery-dl 作为下载引擎。支持单图、多图、批量链接与用户主页（确认范围与最大帖子数）下载，默认仅图片、保留原始画质；可选「统一目录保存」（`用户名_帖子ID_序号.扩展名`）与「剪贴板自动下载」（复制帖子链接即自动入队，严格校验域名、去重、系统通知）；串行队列、取消/重试、429 与登录失效暂停、下载历史、浏览器 Cookie 本地读取、日志脱敏、菜单栏控制。<br>[子项目文档](instagram-downloader/README.md) · [更新日志](instagram-downloader/CHANGELOG.md) · [最新版本 v1.1.0](https://github.com/13837678992/learning-lab/releases/tag/instagram-downloader-v1.1.0) · [历史版本 v1.0.0](https://github.com/13837678992/learning-lab/releases/tag/instagram-downloader-v1.0.0) |
 
 ### AI & 数据
 
