@@ -4,13 +4,12 @@ const path = require('path');
 const fs = require('fs');
 const { parse, traverse } = require('../../parser/ast');
 const { unwrapExpr, getStringValue, getPropValue } = require('../../parser/nodeUtils');
-const { evalStaticPath } = require('../staticEval');
+const { evalStaticPath, collectTopBindings } = require('../staticEval');
 const logger = require('../../utils/logger');
 
 /** @typedef {import('../../types').AliasRule} AliasRule */
 
 /**
- * 归一化别名前缀：去掉尾部 `/*`、`/`。
  * @param {string} alias
  * @returns {string}
  */
@@ -19,29 +18,25 @@ function normalizePrefix(alias) {
 }
 
 /**
- * 收集一个 alias 值（对象或数组两种形态）里的规则。
- * @param {any} value 已 unwrap 的 alias 值节点
+ * @param {any} value
  * @param {string} baseDir
  * @param {string} source
  * @param {AliasRule[]} out
+ * @param {Map<string, any>} bindings
  */
-function collectAlias(value, baseDir, source, out) {
+function collectAlias(value, baseDir, source, out, bindings) {
   if (!value) return;
 
-  // 形态一：{ '@': path.resolve(__dirname, 'src') }
+  // 形态一：对象 { '@': path.resolve(__dirname, 'src') }
   if (value.type === 'ObjectExpression') {
     for (const prop of value.properties) {
-      if ((prop.type !== 'ObjectProperty' && prop.type !== 'Property') || prop.computed) {
-        continue;
-      }
+      if ((prop.type !== 'ObjectProperty' && prop.type !== 'Property') || prop.computed) continue;
       const key = prop.key;
       const alias =
         key.type === 'StringLiteral' ? key.value : key.type === 'Identifier' ? key.name : null;
       if (!alias) continue;
-      const targetDir = evalStaticPath(prop.value, baseDir);
-      if (targetDir) {
-        out.push({ prefix: normalizePrefix(alias), targetDir, source });
-      }
+      const targetDir = evalStaticPath(prop.value, baseDir, bindings);
+      if (targetDir) out.push({ prefix: normalizePrefix(alias), targetDir, source });
     }
     return;
   }
@@ -52,7 +47,7 @@ function collectAlias(value, baseDir, source, out) {
       const obj = unwrapExpr(el);
       if (!obj || obj.type !== 'ObjectExpression') continue;
       const find = getStringValue(getPropValue(obj, 'find'));
-      const replacement = evalStaticPath(getPropValue(obj, 'replacement'), baseDir);
+      const replacement = evalStaticPath(getPropValue(obj, 'replacement'), baseDir, bindings);
       if (find && replacement) {
         out.push({ prefix: normalizePrefix(find), targetDir: replacement, source });
       }
@@ -61,11 +56,10 @@ function collectAlias(value, baseDir, source, out) {
 }
 
 /**
- * 从任意 JS 配置（vite / webpack / vue.config）**静态**提取别名。
- *
- * 单一策略即覆盖三种工具：遍历 AST，找到所有 key 为 `alias` 的属性——
- * 无论它位于 vite 的 resolve.alias、webpack 的 resolve.alias，还是 vue.config
- * 的 configureWebpack.resolve.alias 都能命中。新增使用 `alias` 键的构建工具自动支持。
+ * 从任意 JS/TS 配置（vite / webpack / vue.config）静态提取别名：
+ * - 任何 key 为 `alias` 的对象属性（resolve.alias / configureWebpack.resolve.alias），对象或数组形式；
+ * - `chainWebpack(cfg => cfg.resolve.alias.set('@x', path.resolve(...)))` 静态 `.set()`；
+ * - `chainWebpack` 内的 `config.resolve.alias = { ... }`。
  *
  * @param {string} filePath
  * @returns {AliasRule[]}
@@ -87,29 +81,44 @@ function loadJsConfigAliases(filePath) {
   }
 
   const baseDir = path.dirname(filePath);
+  const bindings = collectTopBindings(ast.program);
   /** @type {AliasRule[]} */
   const rules = [];
 
-  traverse(ast, {
-    enter(/** @type {any} */ p) {
-      const node = p.node;
-      if (
-        (node.type === 'ObjectProperty' || node.type === 'Property') &&
-        !node.computed
-      ) {
-        const key = node.key;
-        const keyName =
-          key.type === 'Identifier'
-            ? key.name
-            : key.type === 'StringLiteral'
-              ? key.value
-              : null;
-        if (keyName === 'alias') {
-          collectAlias(unwrapExpr(node.value), baseDir, filePath, rules);
+  try {
+    traverse(ast, {
+      enter(/** @type {any} */ p) {
+        const node = p.node;
+        if ((node.type === 'ObjectProperty' || node.type === 'Property') && !node.computed) {
+          const key = node.key;
+          const keyName =
+            key.type === 'Identifier' ? key.name : key.type === 'StringLiteral' ? key.value : null;
+          if (keyName === 'alias') {
+            collectAlias(unwrapExpr(node.value), baseDir, filePath, rules, bindings);
+          }
         }
-      }
-    },
-  });
+        // chainWebpack: cfg.resolve.alias.set('@views', path.resolve(...))
+        if (node.type === 'CallExpression' && node.callee.type === 'MemberExpression') {
+          const prop = node.callee.property;
+          const callee = node.callee;
+          if (prop && prop.type === 'Identifier' && prop.name === 'set') {
+            const obj = callee.object;
+            const isAliasMember =
+              obj && obj.type === 'MemberExpression' && obj.property.type === 'Identifier' && obj.property.name === 'alias';
+            if (isAliasMember) {
+              const alias = getStringValue(node.arguments[0]);
+              const targetDir = evalStaticPath(node.arguments[1], baseDir, bindings);
+              if (alias && targetDir) {
+                rules.push({ prefix: normalizePrefix(alias), targetDir, source: filePath });
+              }
+            }
+          }
+        }
+      },
+    });
+  } catch (err) {
+    logger.error(`别名配置遍历失败 ${filePath}`, err);
+  }
 
   return rules;
 }

@@ -74,7 +74,6 @@ function findExistingFile(resolvedPath) {
  * @param {string} request 组件说明符，如 '@/views/a.vue'、'../x'、'@comp/B'
  * @param {string} routerFile 该路由所在文件的绝对路径
  * @param {{ projectRoot?: string, aliasRules?: AliasRule[] }} [opts]
- *   可传入预解析好的 projectRoot / aliasRules 复用，避免重复读盘。
  * @returns {string | undefined}
  */
 function resolveComponentFile(request, routerFile, opts = {}) {
@@ -86,4 +85,18 @@ function resolveComponentFile(request, routerFile, opts = {}) {
   return findExistingFile(resolved);
 }
 
-module.exports = { resolveComponentFile, findExistingFile, EXTENSIONS };
+/**
+ * 解析为「候选绝对路径」（不校验存在性），用于诊断日志展示。
+ * @param {string} request
+ * @param {string} routerFile
+ * @param {{ projectRoot?: string, aliasRules?: AliasRule[] }} [opts]
+ * @returns {string | null}
+ */
+function resolveCandidatePath(request, routerFile, opts = {}) {
+  if (!request) return null;
+  const projectRoot = opts.projectRoot || findProjectRoot(routerFile);
+  const aliasRules = opts.aliasRules || getAliasRules(projectRoot);
+  return resolveRequestPath(request, routerFile, projectRoot, aliasRules);
+}
+
+module.exports = { resolveComponentFile, resolveCandidatePath, resolveRequestPath, findExistingFile, EXTENSIONS };
