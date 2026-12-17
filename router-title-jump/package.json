@@ -2,8 +2,13 @@
   "name": "router-title-jump",
   "displayName": "路由标题跳转",
   "description": "输入中文路由 title，快速跳转到对应路由配置",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "local",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/13837678992/learning-lab.git",
+    "directory": "router-title-jump"
+  },
   "engines": {
     "vscode": "^1.70.0"
   },
@@ -11,7 +16,8 @@
     "Other"
   ],
   "activationEvents": [
-    "onCommand:router-jump.jumpByTitle"
+    "onCommand:router-jump.jumpByTitle",
+    "onCommand:router-jump.refreshIndex"
   ],
   "main": "./dist/extension.js",
   "scripts": {
@@ -32,6 +38,10 @@
       {
         "command": "router-jump.jumpByTitle",
         "title": "根据路由 Title 跳转"
+      },
+      {
+        "command": "router-jump.refreshIndex",
+        "title": "刷新路由索引"
       }
     ],
     "keybindings": [
@@ -60,6 +70,125 @@
           "type": "string",
           "default": "**/{node_modules,dist,build,out,.git}/**",
           "description": "扫描路由文件时排除的路径"
+        },
+        "routerJump.indexMode": {
+          "type": "string",
+          "enum": [
+            "static",
+            "menu",
+            "hybrid"
+          ],
+          "default": "hybrid",
+          "enumDescriptions": [
+            "仅扫描静态路由文件",
+            "仅使用外部菜单 JSON 文件（无需 router 文件）",
+            "静态路由 + 外部菜单合并（无菜单文件时自动退化为 pure static）"
+          ],
+          "description": "索引来源模式：static / menu / hybrid（默认 hybrid）"
+        },
+        "routerJump.debug": {
+          "type": "boolean",
+          "default": false,
+          "description": "开启详细调试日志（扫描统计、失败原因、别名映射等）；默认关闭"
+        },
+        "routerJump.menuFiles": {
+          "type": "array",
+          "default": [
+            ".vscode/router-title-jump.menu.json"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "外部菜单 JSON 文件路径列表（相对 workspace 文件夹或绝对路径）；不存在时不报错"
+        },
+        "routerJump.menuRoot": {
+          "type": "string",
+          "default": "",
+          "description": "外部菜单数据根节点（如 data、data.menus、result.list）；留空时自动识别常见包装结构"
+        },
+        "routerJump.menuFields": {
+          "type": "object",
+          "default": {},
+          "description": "外部菜单字段映射，如 {\"title\":[\"menuName\"],\"url\":[\"menuUrl\"],\"children\":[\"childList\"],\"component\":[\"viewPath\"],\"id\":[\"menuId\"]}；配置后覆盖默认候选"
+        },
+        "routerJump.menuUrlPrefixes": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "description": "需要从菜单 URL 移除的微前端应用前缀（按完整路径边界匹配，如 /front-ocr）"
+        },
+        "routerJump.menuUrlMap": {
+          "type": "object",
+          "default": {},
+          "description": "精确 URL -> 组件路径映射，如 {\"/system/user\":\"src/views/system/User.vue\"}；优先级高于约定式路径查找"
+        },
+        "routerJump.menuViewsDir": {
+          "type": "string",
+          "default": "src/views",
+          "description": "外部菜单 URL 转换为组件路径时的默认 views 目录（用于 URL 模板转换）"
+        },
+        "routerJump.menuComponentDirs": {
+          "type": "array",
+          "default": [
+            "src/views",
+            "src/pages"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "约定式组件路径查找的候选目录"
+        },
+        "routerJump.menuExtensions": {
+          "type": "array",
+          "default": [
+            ".vue",
+            ".jsx",
+            ".tsx",
+            ".js",
+            ".ts"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "外部菜单组件路径查找时尝试的文件扩展名"
+        },
+        "routerJump.menuConvention": {
+          "type": "boolean",
+          "default": true,
+          "description": "是否启用约定式组件路径查找（URL 路径 -> views/pages 下真实存在的文件）"
+        },
+        "routerJump.menuFallback": {
+          "type": "boolean",
+          "default": true,
+          "description": "外部菜单组件无法定位时，是否保留菜单索引并降级跳转到菜单 JSON 节点"
+        },
+        "routerJump.titleFields": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "description": "路由标题字段优先级（默认 [\"meta.title\",\"title\"]）；配置后覆盖默认优先级"
+        },
+        "routerJump.titleFallback": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          },
+          "description": "可选标题回退字段（如 [\"meta.name\",\"name\"]）；默认禁用，避免把技术性 name 误当标题"
+        },
+        "routerJump.aliases": {
+          "type": "object",
+          "default": {},
+          "description": "显式路径别名覆盖（优先级最高），如 {\"@views\":\"src/views\"}"
+        },
+        "routerJump.projectRoot": {
+          "type": "string",
+          "default": "",
+          "description": "用户显式指定的项目根目录（绝对路径或相对 workspace 路径）；留空自动识别"
         }
       }
     }
