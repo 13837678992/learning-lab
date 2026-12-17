@@ -22,6 +22,14 @@ export interface RawRoute {
   source?: 'import.meta.glob' | 'require.context';
   /** glob 记录的模式或目录 */
   glob?: string;
+  /** 路由对象所在源文件（跨文件解析后可能与 routerFile 不同） */
+  sourceFile?: string;
+  /** 路由对象定义行号（1-based） */
+  line?: number;
+  /** 标题未解析原因 */
+  titleIssue?: string;
+  /** 组件未解析原因 */
+  componentIssue?: string;
 }
 
 /** 单文件解析过程中的上下文 */
@@ -35,6 +43,12 @@ export interface ParseContext {
   containers: any[];
   /** 收集到的 glob 记录 */
   globs: RawRoute[];
+  importRecords?: Map<string, { source: string, imported: string }>;
+  exportMap?: Map<string, string>;
+  titleFields?: string[] | null;
+  titleFallback?: string[] | null;
+  stats?: any;
+  diagnostics?: any[];
 }
 
 /** 别名解析规则：前缀 -> 绝对目标目录 */
@@ -77,4 +91,28 @@ export interface RouteRecord {
   keywords: string[];
   /** 组件文件 mtime（增量缓存校验） */
   mtime: number;
+  /** 跳转类型：component=跳转组件文件；router=降级跳转路由/菜单定义文件 */
+  jumpType?: 'component' | 'router';
+  /** 来源：static=静态路由；menu=外部菜单；merged=静态+菜单合并 */
+  source?: 'static' | 'menu' | 'merged';
+  /** 菜单层级（"父 > 子"） */
+  menuTrail?: string;
+  /** 菜单原始 URL */
+  menuUrl?: string;
+  menuUrlRaw?: string;
+  menuUrlNormalized?: string;
+  menuId?: string;
+  /** 同义标题（合并或去重时保留的其它标题，用于搜索） */
+  altTitles?: string[];
+  /** 路由定义所在源文件（跨文件） */
+  sourceFile?: string;
+  /** 路由定义行号（1-based） */
+  line?: number;
+  /** 所属项目根 */
+  projectRoot?: string;
+  /** 外部菜单组件解析状态 */
+  componentStatus?: string;
+  componentResolveVia?: string;
+  externalKind?: string;
+  menuStale?: boolean;
 }

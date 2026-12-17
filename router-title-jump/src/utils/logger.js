@@ -1,13 +1,10 @@
 'use strict';
 
 /**
- * 轻量日志器。
+ * 轻量日志器（支持 INFO / WARN / ERROR / DEBUG 四个级别）。
  *
- * 为什么这样设计：解析器 / 索引 / 搜索都是纯逻辑模块，需要能在**无 VSCode 宿主**的
- * node:test 环境里直接跑；所以日志默认落到 console，扩展激活时再通过 setSink 注入
- * VSCode OutputChannel。这样模块本身不 import vscode，可测试、可复用。
- *
- * startTimer 供 PERFORMANCE 阶段统计各环节耗时。
+ * 解析器 / 索引 / 搜索是纯逻辑模块，不 import vscode；扩展激活时 setSink 注入 OutputChannel。
+ * DEBUG 默认关闭，通过配置 routerJump.debug 开启；DEBUG 日志量较大，仅在开启时输出。
  */
 
 /** @typedef {{ appendLine(line: string): void }} LogSink */
@@ -29,46 +26,54 @@ function setSink(channel) {
  * @param {boolean} enabled
  */
 function setDebug(enabled) {
-  debugEnabled = enabled;
+  debugEnabled = Boolean(enabled);
+}
+
+/** @returns {boolean} */
+function isDebugEnabled() {
+  return debugEnabled;
 }
 
 /**
+ * @param {string} level
+ * @param {string} category
  * @param {string} message
  */
-function write(message) {
-  const line = `[router-jump] ${message}`;
-  if (sink) {
-    sink.appendLine(line);
-  } else {
-    console.log(line);
-  }
+function write(level, category, message) {
+  const cat = category ? `[${category}]` : '';
+  const line = `[router-jump][${level}]${cat} ${message}`;
+  if (sink) sink.appendLine(line);
+  else console.log(line);
+}
+
+/** @param {string} message @param {string} [category] */
+function info(message, category = '') {
+  write('INFO', category, message);
+}
+
+/** @param {string} message @param {string} [category] */
+function warn(message, category = '') {
+  write('WARN', category, message);
+}
+
+/** @param {string} message @param {unknown} [err] @param {string} [category] */
+function error(message, err, category = '') {
+  const detail = err ? ` — ${err instanceof Error ? err.message : String(err)}` : '';
+  write('ERROR', category, `${message}${detail}`);
+}
+
+/** @param {string} message @param {string} [category] */
+function debug(message, category = '') {
+  if (debugEnabled) write('DEBUG', category, message);
 }
 
 /**
+ * 带分类的统计日志（DEBUG 级别由调用方决定）。
+ * @param {string} category
  * @param {string} message
  */
-function info(message) {
-  write(message);
-}
-
-/**
- * @param {string} message
- */
-function debug(message) {
-  if (debugEnabled) {
-    write(`debug: ${message}`);
-  }
-}
-
-/**
- * @param {string} message
- * @param {unknown} [err]
- */
-function error(message, err) {
-  const detail = err
-    ? ` — ${err instanceof Error ? err.message : String(err)}`
-    : '';
-  write(`error: ${message}${detail}`);
+function stat(category, message) {
+  if (debugEnabled) write('DEBUG', category, message);
 }
 
 /**
@@ -80,9 +85,9 @@ function startTimer(label) {
   const begin = process.hrtime.bigint();
   return () => {
     const ms = Number(process.hrtime.bigint() - begin) / 1e6;
-    debug(`${label} took ${ms.toFixed(1)}ms`);
+    debug(`${label} took ${ms.toFixed(1)}ms`, 'PERF');
     return ms;
   };
 }
 
-module.exports = { setSink, setDebug, info, debug, error, startTimer };
+module.exports = { setSink, setDebug, isDebugEnabled, info, warn, error, debug, stat, startTimer };
