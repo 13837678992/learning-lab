@@ -1,0 +1,26 @@
+{
+  "name": "二维码接收 · 离线扫码",
+  "short_name": "二维码接收",
+  "description": "完全离线的二维码数据接收工具，兼容 large-qrcode-transfer / qrcode-transfer-web 生成的二维码",
+  "lang": "zh-CN",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1220",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
