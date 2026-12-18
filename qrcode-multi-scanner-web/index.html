@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#0f172a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="二维码接收" />
+    <title>二维码接收 · 离线扫码</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  </head>
+  <body>
+    <div id="app">
+      <header class="topbar">
+        <div class="brand">
+          <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 3h8v8H3V3zm2 2v4h4V5H5zm8-2h8v8h-8V3zm2 2v4h4V5h-4zM3 13h8v8H3v-8zm2 2v4h4v-4H5zm8-2h3v3h-3v-3zm5 0h3v3h-3v-3zm-5 5h3v3h-3v-3zm5 0h3v3h-3v-3z"
+              fill="currentColor"
+            />
+          </svg>
+          <span class="brand-name">二维码接收</span>
+          <span class="brand-sub">完全离线</span>
+        </div>
+        <div class="mode-switch" role="tablist" aria-label="扫码模式">
+          <button id="mode-single" class="mode-btn" role="tab" aria-selected="true" data-mode="single">
+            单次扫码
+          </button>
+          <button id="mode-continuous" class="mode-btn" role="tab" aria-selected="false" data-mode="continuous">
+            连续扫码
+          </button>
+        </div>
+        <button id="btn-settings" class="icon-btn" title="设置" aria-label="设置">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M19.4 13a7.9 7.9 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-1.7-1l-.4-2.5h-3.9l-.4 2.5a7.6 7.6 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.9 7.9 0 0 0 0 2l-2 1.6 2 3.4 2.4-1c.5.4 1.1.8 1.7 1l.4 2.5h3.9l.4-2.5a7.6 7.6 0 0 0 1.7-1l2.4 1 2-3.4-2-1.6zM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"
+              fill="currentColor"
+            />
+          </svg>
+        </button>
+      </header>
+
+      <main class="main">
+        <section class="stage-section">
+          <div class="camera-stage" id="camera-stage">
+            <video id="video" playsinline muted autoplay></video>
+            <div class="overlay" id="overlay">
+              <div class="scan-box" id="scan-box" aria-hidden="true">
+                <span class="corner tl"></span>
+                <span class="corner tr"></span>
+                <span class="corner bl"></span>
+                <span class="corner br"></span>
+              </div>
+            </div>
+            <div class="stage-flash" id="stage-flash" aria-hidden="true"></div>
+
+            <div class="stage-message" id="stage-message" hidden>
+              <div class="stage-message-title" id="stage-message-title"></div>
+              <div class="stage-message-body" id="stage-message-body"></div>
+              <button id="btn-stage-retry" class="btn btn-primary" hidden>重新开启摄像头</button>
+              <button id="btn-stage-start" class="btn btn-primary" hidden>开启摄像头</button>
+            </div>
+
+            <div class="stage-top-tools">
+              <button id="btn-pause" class="pill-btn" title="暂停扫描">暂停</button>
+              <button id="btn-switch-cam" class="pill-btn" title="切换摄像头" hidden>切换摄像头</button>
+              <button id="btn-torch" class="pill-btn" title="手电筒" hidden>手电筒</button>
+            </div>
+            <div class="stage-bottom-tools">
+              <div class="zoom-bar" id="zoom-bar" hidden></div>
+            </div>
+            <div class="debug-badge" id="debug-badge" hidden></div>
+          </div>
+          <div class="status-line" id="status-line" aria-live="polite">
+            正在准备摄像头…
+          </div>
+          <div class="hint-line" id="hint-line">让二维码完整落入扫描框，四周留出空白</div>
+        </section>
+
+        <!-- 单次扫码结果 -->
+        <section class="panel" id="single-panel" hidden>
+          <div class="panel-head">
+            <h2>扫描结果</h2>
+            <button id="btn-single-rescan" class="btn btn-ghost">再次扫描</button>
+          </div>
+          <div id="single-meta" class="meta-row"></div>
+          <div id="single-content" class="content-card" tabindex="0"></div>
+          <div class="btn-row">
+            <button id="btn-single-copy" class="btn btn-primary">复制内容</button>
+            <button id="btn-single-to-continuous" class="btn btn-secondary">加入连续任务</button>
+          </div>
+          <div id="single-extra" class="extra-info"></div>
+        </section>
+
+        <!-- 连续扫码进度 -->
+        <section class="panel" id="continuous-panel">
+          <div class="panel-head">
+            <h2>连续扫码</h2>
+            <div class="panel-head-actions">
+              <button id="btn-missing" class="btn btn-ghost" disabled>缺失分片</button>
+              <button id="btn-reset-task" class="btn btn-danger-ghost">重置任务</button>
+            </div>
+          </div>
+
+          <div class="task-bar" id="task-bar" hidden>
+            <label for="task-select">当前任务</label>
+            <select id="task-select"></select>
+          </div>
+
+          <div class="progress-stats">
+            <div class="stat">
+              <span class="stat-label">已接收</span>
+              <span class="stat-value" id="stat-received">0</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">总分片</span>
+              <span class="stat-value" id="stat-total">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">缺失</span>
+              <span class="stat-value" id="stat-missing">—</span>
+            </div>
+            <div class="stat">
+              <span class="stat-label">完成度</span>
+              <span class="stat-value" id="stat-percent">—</span>
+            </div>
+          </div>
+          <div class="progress-bar">
+            <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+          </div>
+          <div class="progress-note" id="progress-note">
+            尚未接收任何分片。请对准生成端屏幕上的第一个二维码。
+          </div>
+          <div class="btn-row" id="plain-actions" hidden>
+            <button id="btn-append-duplicate" class="btn btn-secondary" hidden>追加刚识别的重复分片</button>
+            <button id="btn-undo-chunk" class="btn btn-ghost">撤销最后一片</button>
+            <button id="btn-show-chunks" class="btn btn-ghost">查看分片列表</button>
+          </div>
+        </section>
+
+        <!-- 结果区（连续任务完成后显示） -->
+        <section class="panel result-panel" id="result-panel" hidden>
+          <div class="panel-head">
+            <h2>数据恢复结果</h2>
+            <span class="badge badge-ok" id="result-badge">已恢复</span>
+          </div>
+          <div class="result-meta" id="result-meta"></div>
+          <div class="content-card" id="result-content" tabindex="0"></div>
+          <div class="btn-row">
+            <button id="btn-save-txt" class="btn btn-primary">保存 TXT</button>
+            <button id="btn-share-file" class="btn btn-secondary" hidden>分享</button>
+            <button id="btn-copy-all" class="btn btn-secondary">复制全文</button>
+          </div>
+        </section>
+
+        <!-- 图片扫码备用入口 -->
+        <section class="panel" id="images-panel">
+          <div class="panel-head">
+            <h2>从图片识别</h2>
+            <span class="muted" id="image-panel-note">本地处理，不联网</span>
+          </div>
+          <div class="image-actions">
+            <label class="btn btn-secondary file-btn" for="image-input">选择二维码图片（可多选）</label>
+            <input id="image-input" type="file" accept="image/*" multiple hidden />
+            <button id="btn-clear-images" class="btn btn-ghost" hidden>清空图片结果</button>
+          </div>
+          <div id="image-results" class="image-results"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- 设置面板 -->
+    <div class="sheet-backdrop" id="settings-backdrop" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="sheet-head">
+          <h2 id="settings-title">设置</h2>
+          <button id="btn-settings-close" class="icon-btn" aria-label="关闭">✕</button>
+        </div>
+        <div class="sheet-body">
+          <label class="field">
+            <span class="field-label">摄像头分辨率</span>
+            <select id="setting-resolution">
+              <option value="auto">自动（优先 1920×1080）</option>
+              <option value="720p">1280×720</option>
+              <option value="1440p">1920×1440（4:3，设备支持时）</option>
+              <option value="2160p">3840×2160（设备支持时）</option>
+            </select>
+            <span class="field-hint">修改后将在下次开启摄像头时生效。高密度二维码建议使用高分辨率。</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="setting-crop-first" />
+            <span>优先识别扫描框内区域，失败后回退整帧</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="setting-vibrate" />
+            <span>识别成功时震动反馈（设备支持时）</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="setting-beep" />
+            <span>识别成功时提示音</span>
+          </label>
+          <label class="check">
+            <input type="checkbox" id="setting-debug" />
+            <span>显示调试信息（分辨率 / 解码耗时 / 帧率）</span>
+          </label>
+          <div class="sheet-note">
+            <p><strong>隐私：</strong>所有画面与数据只在本机处理，不发送任何网络请求。</p>
+            <p><strong>离线：</strong>首次通过 HTTPS / localhost 打开后可由浏览器缓存，之后断网可用（以 PWA 方式安装更稳妥）。</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 缺失分片 / 分片列表弹窗 -->
+    <div class="sheet-backdrop" id="info-backdrop" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="info-title">
+        <div class="sheet-head">
+          <h2 id="info-title">缺失分片</h2>
+          <button id="btn-info-close" class="icon-btn" aria-label="关闭">✕</button>
+        </div>
+        <div class="sheet-body" id="info-body"></div>
+      </div>
+    </div>
+
+    <!-- 确认弹窗 -->
+    <div class="sheet-backdrop" id="confirm-backdrop" hidden>
+      <div class="sheet sheet-small" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+        <div class="sheet-head">
+          <h2 id="confirm-title">确认</h2>
+        </div>
+        <div class="sheet-body">
+          <p id="confirm-text"></p>
+        </div>
+        <div class="sheet-foot">
+          <button id="btn-confirm-cancel" class="btn btn-ghost">取消</button>
+          <button id="btn-confirm-ok" class="btn btn-danger">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
