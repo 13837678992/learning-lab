@@ -47,6 +47,7 @@
 | `large-qrcode-transfer` | 大容量二维码文本传输工具（Electron + Vue 3）。将任意长度文本自动分片为多个二维码，扫码即可还原原文，支持自动播放、键盘快捷键、剪贴板读取、跨平台打包。 |
 | `qrcode-transfer-web` | 同款工具的轻量单文件网页版。构建产物仅约 40KB 的单个 HTML，双击浏览器即用，功能与桌面版一致，适合内网快速分发。 |
 | `qrcode-multi-scanner` | 上面两个工具的 Android 接收端（Kotlin + Compose + CameraX + ML Kit）。按顺序逐张扫描分片二维码，每张内容独立保存，最后拼回完整文本，可复制或导出 TXT。完全离线、无网络权限、无账号、无后端。 |
+| `qrcode-multi-scanner-web` | **二维码数据接收端 · Web 离线版**。上面两个生成端的浏览器接收端（纯 HTML5 + ES Modules + Vite + zxing-wasm，无前端框架、无后端、无任何运行时网络请求）。支持单次扫码与连续扫码自动合成、重复分片过滤、JSON 协议帧乱序/缺失补扫/MD5 校验/gzip 解压、图片扫码备用入口、进度与缺失分片展示；摄像头按实际视频分辨率采集，扫描框区域映射到原始视频坐标并自动回退整帧，适配高密度二维码。全部资源（含 WASM、Worker、图标）本地内联打包，提供离线 PWA（`dist/`）与约 1.4 MB 单文件 HTML 两种交付方式，兼容当前生成端的纯文本分片协议与文档中的 JSON 帧协议。<br>[子项目文档](qrcode-multi-scanner-web/README.md) · [v1.0.0 下载](https://github.com/13837678992/learning-lab/releases/tag/qrcode-multi-scanner-web-v1.0.0) |
 
 ### 桌面应用 & 工具
 
