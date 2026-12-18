@@ -1,6 +1,6 @@
 {
   "name": "qrcode-multi-scanner-web",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "完全离线的 Web 二维码数据接收端，兼容 large-qrcode-transfer / qrcode-transfer-web 生成的二维码",
@@ -17,7 +17,9 @@
     "test:real-generator": "node tests/e2e/real-generator.mjs",
     "test:permission": "node tests/e2e/permission.mjs",
     "test:bench": "node tests/e2e/bench-decode.mjs",
-    "test:perf": "node tests/e2e/perf.mjs"
+    "test:perf": "node tests/e2e/perf.mjs",
+    "build:pages": "node scripts/build.mjs --pages",
+    "test:pages": "node tests/e2e/offline.mjs --pages && node tests/e2e/camera.mjs --pages && node tests/e2e/lifecycle.mjs"
   },
   "dependencies": {
     "pako": "^2.1.0",

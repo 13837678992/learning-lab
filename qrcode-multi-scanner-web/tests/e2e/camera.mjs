@@ -96,13 +96,15 @@ const FAKE_CAMERA_INIT = () => {
 }
 
 async function main() {
-  const distDir = path.join(ROOT, 'dist')
+  const pages = process.argv.includes('--pages')
+  const mount = pages ? '/learning-lab/qrcode-multi-scanner-web/' : '/'
+  const distDir = path.join(ROOT, pages ? 'site/qrcode-multi-scanner-web' : 'dist')
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     console.error('请先运行 npm run build')
     process.exit(1)
   }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qms-cam-'))
-  const { server, origin } = await serveDir(distDir)
+  const { server, origin } = await serveDir(distDir, { mount })
   const browser = await launchBrowser()
 
   // 构造一段文本：几片不同内容 + 一个"缺失再补扫"的协议帧任务
@@ -122,9 +124,12 @@ async function main() {
       if (!u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:')) external.push(u)
     })
     await page.addInitScript(FAKE_CAMERA_INIT)
-    await page.goto(origin + '/index.html', { waitUntil: 'load' })
+    await page.goto(origin + mount, { waitUntil: 'load' })
     await page.waitForSelector('#app')
 
+    await page.waitForFunction(() => document.querySelector('#offline-status').textContent.includes('已就绪'))
+    await context.setOffline(true)
+    await page.reload()
     // 开启摄像头
     await page.click('#btn-stage-start')
     await page.waitForFunction(() => {
@@ -187,6 +192,9 @@ async function main() {
       '连续扫码合并结果与原文逐字节一致（SHA-256）',
       restored === sourceText && sha256(Buffer.from(restored, 'utf8')) === sha256(Buffer.from(sourceText, 'utf8')),
     )
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-save-txt')])
+    record('离线连续扫码 TXT 与原文件一致', fs.readFileSync(await download.path()).equals(Buffer.from(sourceText)))
 
     // 暂停保留数据
     await page.click('#btn-pause')

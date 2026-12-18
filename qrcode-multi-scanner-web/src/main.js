@@ -1,3 +1,4 @@
+import { setupOffline } from './offline.js'
 import './styles.css'
 import { CameraController, describeCameraError, listCameras } from './camera.js'
 import { Scanner } from './scanner.js'
@@ -299,15 +300,27 @@ function hideStageMessage() {
   els.stageMessage.hidden = true
 }
 
+async function initDecoder() {
+  const status = document.querySelector('#decoder-status')
+  status.textContent = '初始化中'
+  try {
+    if (!state.scanner) state.scanner = new Scanner()
+    await state.scanner.init()
+    status.textContent = '已就绪'
+  } catch (error) {
+    status.textContent = '失败：' + error.message
+    throw error
+  }
+}
+
 async function startCamera() {
   if (state.cameraStarting) return
   state.cameraStarting = true
   showStageMessage('正在开启摄像头…', '请允许浏览器使用摄像头')
   try {
     if (!state.scanner) {
-      state.scanner = new Scanner()
       // 预热解码器（加载内联 WASM），失败在 decode 时会再次抛出。
-      state.scanner.init().catch((err) => console.error('[scanner] init failed', err))
+      initDecoder().catch((err) => console.error('[scanner] init failed', err))
     }
     if (!state.camera) state.camera = new CameraController(els.video)
     const stats = await state.camera.start({
@@ -1019,9 +1032,6 @@ async function handleImageFiles(fileList) {
     if (fileList.length > 0) toast('请选择图片文件')
     return
   }
-  if (!state.scanner) {
-    state.scanner = new Scanner()
-  }
   state.imageProcessing = true
   setImageNote(`正在处理 0 / ${files.length}（本地识别中）`)
   els.imageInput.disabled = true
@@ -1037,7 +1047,7 @@ async function handleImageFiles(fileList) {
     try {
       const thumb = await makeThumbnail(file)
       if (thumb) row.thumb.src = thumb
-      await state.scanner.init()
+      await initDecoder()
       const imageData = await imageFileToImageData(file)
       row.setStatus('识别中…')
       const decoded = await state.scanner.decode(imageData, { tryHarder: true, tryDownscale: false })
@@ -1275,16 +1285,6 @@ function bindEvents() {
 // 启动
 // ---------------------------------------------------------------------------
 
-function registerServiceWorker() {
-  // 仅在生产构建的 http(s) 安全来源下注册；file:// 单文件版没有 SW。
-  if (import.meta.env && import.meta.env.DEV) return
-  if (!('serviceWorker' in navigator)) return
-  if (!window.isSecureContext || location.protocol === 'file:') return
-  navigator.serviceWorker.register('./sw.js').catch((err) => {
-    console.warn('[sw] 注册失败（不影响本次使用）', err && err.message ? err.message : err)
-  })
-}
-
 function init() {
   bindEvents()
   setMode('single')
@@ -1303,7 +1303,7 @@ function init() {
   showStageMessage('准备就绪', '点击下方按钮开启摄像头开始扫码。所有处理均在本机完成。', {
     start: true,
   })
-  registerServiceWorker()
+  setupOffline()
 }
 
 if (typeof document !== 'undefined' && document.getElementById('app')) {

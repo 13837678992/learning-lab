@@ -73,11 +73,12 @@ const MIME = {
 }
 
 /** 本地静态服务器，用于以安全上下文（http://127.0.0.1）加载 dist 产物。 */
-export function serveDir(dir, { port = 0, log = false } = {}) {
+export function serveDir(dir, { port = 0, log = false, mount = "/" } = {}) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
       const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname)
-      let rel = urlPath === '/' ? '/index.html' : urlPath
+      if (!urlPath.startsWith(mount)) return res.writeHead(404).end()
+      const rel = urlPath.slice(mount.length) || 'index.html'
       const full = path.join(dir, rel)
       if (!full.startsWith(dir)) {
         res.writeHead(403)
@@ -93,7 +94,6 @@ export function serveDir(dir, { port = 0, log = false } = {}) {
       res.writeHead(200, {
         'Content-Type': MIME[path.extname(full)] || 'application/octet-stream',
         'Cache-Control': 'no-cache',
-        'Service-Worker-Allowed': '/',
       })
       if (log) console.log('served', rel)
       res.end(data)

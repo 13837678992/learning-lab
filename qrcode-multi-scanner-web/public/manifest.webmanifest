@@ -1,9 +1,9 @@
 {
-  "name": "二维码接收 · 离线扫码",
-  "short_name": "二维码接收",
+  "name": "二维码扫描工具",
+  "short_name": "扫码工具",
   "description": "完全离线的二维码数据接收工具，兼容 large-qrcode-transfer / qrcode-transfer-web 生成的二维码",
   "lang": "zh-CN",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",

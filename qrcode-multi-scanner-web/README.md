@@ -1,5 +1,7 @@
 # qrcode-multi-scanner-web
 
+[打开二维码扫描工具](https://zhihengdu.github.io/learning-lab/qrcode-multi-scanner-web/) · [安装与离线使用](#方案-c离线-pwa-版本)
+
 完全离线的 **Web 二维码数据接收端**。用于在两台**没有任何网络连接**的设备之间，通过「生成端屏幕显示二维码 → 接收端摄像头扫码」的方式传输文本数据。
 
 它是仓库中以下生成端工具的接收端（不修改生成端任何代码）：
@@ -109,7 +111,7 @@ Android 端第一阶段（`qrcode-multi-scanner`）正是按这个协议实现�
 
 ```bash
 cd qrcode-multi-scanner-web
-npm install
+npm ci
 npm run dev        # 开发：http://127.0.0.1:5175
 npm run build      # 生成 dist/ 标准版 + dist/single.html + 根目录单文件版
 npm test           # 单元测试（node --test，34 项）
@@ -138,13 +140,13 @@ dist/
 ├── assets/index-*.js              # 应用 + zxing-wasm JS + 内联 Worker（含 base64 wasm，约 1.4 MB）
 ├── assets/index-*.css
 ├── manifest.webmanifest           # PWA manifest
-├── icons/icon-192.png / icon-512.png
+├── icons/icon-192.png / icon-512.png / apple-touch-icon.png
 ├── sw.js                          # 离线 Service Worker（构建时注入预缓存列表与版本号）
 └── single.html                    # 单 HTML 自包含版（1.37 MB）
 二维码接收工具-单文件版.html          # 单文件版的项目根目录副本（与 dist/single.html 相同）
 ```
 
-- 标准版 `dist/` 是 **PWA 版本**：约 2.8 MB，除 `single.html` 外全部在首次加载时由 `sw.js` 预缓存（HTML、JS、CSS、manifest、2 个图标，共 6 项；WASM 与 Worker 已内联在 JS 中）。
+- 标准版 `dist/` 是 **PWA 版本**：约 2.8 MB，除 `single.html` 外全部在首次加载时由 `sw.js` 预缓存（HTML、JS、CSS、manifest、3 个图标，共 7 项；WASM 与 Worker 已内联在 JS 中）。
 - 单文件版：CSS / JS / 图标（内联 SVG / data URL）/ Worker（base64 Blob）/ WASM（base64 内联进 Worker 代码）全部在**一个 HTML** 内，无任何外部引用。
 
 ---
@@ -155,7 +157,7 @@ dist/
 
 - 无 CDN、无远程字体、无远程图标、无统计、无在线校验、无远程二维码识别；
 - zxing-wasm 默认会从 jsDelivr 拉取 wasm —— 本项目在构建时把 `zxing_reader.wasm` **base64 内联进 Worker**，并调用 `prepareZXingModule({ overrides: { wasmBinary, locateFile } })` 完全绕过默认路径；构建时还把库内残留的 jsDelivr 地址字符串改写为本地相对路径，产物中不残留 CDN 地址；
-- 所有端到端脚本都监听 `page.on('request')`，断言除当前页面来源、`data:`、`blob:`、`file:` 外**零外部请求**，结果见「测试结果」。
+- 离线扫码测试监听 `page.on('request')`，断言除当前页面来源、`data:`、`blob:`、`file:` 外**零外部请求**，结果见「测试结果」。
 
 ### 方案 A：完整静态资源版本（`dist/`）
 
@@ -179,10 +181,26 @@ dist/
 
 ### 方案 C：离线 PWA 版本
 
-1. **首次部署（需要一次安全来源）**：把 `dist/` 放到任意 HTTPS 静态站点，或在本机用 `http://localhost` 静态服务打开（`localhost` 属于安全上下文）。打开一次页面，Service Worker 会自动安装并把 6 项资源全部写入 Cache Storage（可在 DevTools → Application → Cache Storage 看到 `qms-web-<buildId>`）。
-2. 可选：Chrome/Edge 地址栏「安装」或 iOS Safari 分享 →「添加到主屏幕」。
-3. **安装/首次加载完成后**：断网、飞行模式都能启动应用并完成摄像头扫码、图片识别、分片合并、数据恢复、TXT 保存（`offline.mjs` 实测：断网刷新 44ms 启动成功，断网解码 16ms）。
-4. **诚实说明**：如果设备**从未**连接过任何可提供 `dist/` 的安全来源（没有 HTTPS，也没有 localhost 服务），PWA **无法首次安装**——Service Worker 必须先从安全来源加载一次。此时只能使用方案 B 的单文件 HTML（桌面 Chrome 可实时扫码；iOS 无法实时扫码，只能图片识别）。
+#### 安装与断网验收
+
+1. 接收设备联网打开 [GitHub Pages 扫码工具](https://zhihengdu.github.io/learning-lab/qrcode-multi-scanner-web/)。iPhone 用 Safari 点「分享 → 添加到主屏幕」，如有「作为 Web App 打开」选项请开启。Android 用 Chrome 菜单选择「安装应用」或「添加到主屏幕」。
+2. **保持联网，从主屏幕图标启动一次**。浏览器与独立窗口可能使用不同的存储。打开设置，等待「正在准备离线资源……」变成「离线资源已就绪，可以断网使用。」。首次打开前必须能访问 HTTPS 站点或 localhost。开发服务器不注册 SW。
+3. 点「开启摄像头」并允许访问。设置中的「支持」表示浏览器提供摄像头接口，权限与硬件仍需实际开启验证。解码器在开启摄像头或首次选图时初始化。若失败，检查系统和站点相机权限、关闭占用相机的应用，避免内嵌浏览器和普通 HTTP。
+4. 关闭应用，关闭 Wi-Fi 和蜂窝网络，再从图标启动。先用测试码确认识别，再让隔离的生成端逐张展示分片，接收端选择连续模式并导出 TXT。摄像头画面、二维码内容和结果都在本机处理。Pages 只提供静态文件，生成端无需联网。
+
+#### 缓存与更新
+
+自定义 Service Worker 只控制扫码子目录。构建脚本枚举运行资源，为每项生成 SHA-256 完整性值。当前 ZXing WASM 为 958,792 字节，构建会核对 JS 中的完整 Base64 内容。Worker 同样内联，运行时无需 CDN、独立 WASM 下载或 Workbox 文件大小配置。单 HTML 单独分发。设置中的就绪提示要求 SW 已激活、控制本页且全部缓存条目存在。
+
+缓存失败时查看设置中的出错路径，检查网络、存储空间和浏览器站点数据策略后联网重试。清除站点数据、隐私模式或系统回收空间都可能导致离线缓存丢失。先导出任务再清理站点数据并重新安装。iOS 和 Android 的安装、相机授权、刘海屏布局与飞行模式冷启动待真机验证。
+
+版本号来自 `package.json`，SW 缓存版本由资源内容和 SW 模板生成。更新时联网打开应用等待下载，保存任务后关闭全部扫码标签页和独立窗口，再打开核对设置中的版本及离线状态。不会强制刷新或立即接管扫描中的页面。不要在未导出时关闭应用。
+
+#### GitHub Pages 部署
+
+仓库 Settings → Pages → Build and deployment 中选择 GitHub Actions。先确认没有其他站点需要合并，Pages 每次发布都会替换整个站点。`.github/workflows/deploy-pages.yml` 在 master 的扫码目录或部署文件变化时串行发布，也可从 Actions 选择 master 手动运行。工作流使用 Node 22、`npm ci`、`npm test` 和 `npm run build:pages`，只上传子项目的 `site/`，其中包含导航首页和 `qrcode-multi-scanner-web/`。无需提交 site。
+
+本地在子项目目录运行 `npm ci && npm run build:pages && npm run test:pages`，通过 Chrome 在实际子路径模拟断网重开、图片识别、连续扫码、导出、安装失败及等待更新。普通 `npm run build` 仍生成相对路径 dist 和单文件版。
 
 ### 各平台推荐方式
 
@@ -296,8 +314,8 @@ dist/
 | `npm test`（`tests/protocol.test.mjs` / `session.test.mjs` / `util.test.mjs`） | **34 通过 / 0 失败** | MD5 与 Node crypto 一致；协议帧解析/校验/版本拒绝；gzip+base64 还原；checksum 失败/损坏数据/非法 UTF-8；纯文本分片码点安全；内容去重/强制追加；乱序合并；缺失统计与补扫；冲突不覆盖；多任务隔离；reset；SHA-256 字节一致；文件命名；摄像头约束 |
 | `node tests/e2e/real-generator.mjs` | **7 通过 / 0 失败** | 真实生成端 HTML 生成 6 张（6047 字节文本，500px PNG）→ 本接收端 6/6 识别 → 分片数一致 → SHA-256 字节一致 → 无外部请求 |
 | `node tests/e2e/run.mjs` | **20 通过 / 0 失败** | 生成端方式 11 片（V2–V29）图片批量识别；连续合并 SHA-256 一致；协议帧重复分片过滤；47 帧乱序/缺失/补扫/校验；两任务隔离；TXT 文件名与内容；无 JS 报错；无外部请求（图片入口解码 min 3 / avg 5 / max 9 ms） |
-| `node tests/e2e/camera.mjs` | **21 通过 / 0 失败** | 模拟 1920×1080 摄像头流：启动、实际分辨率、缩放档位/手电筒能力显示、单次扫码、连续扫码去重与合并、暂停/继续、重置确认、协议帧乱序补扫、切换摄像头、后台切换、无外部请求 |
-| `node tests/e2e/offline.mjs` | **11 通过 / 0 失败** | SW 激活；预缓存 6 项（HTML/JS/CSS/manifest/图标）；WASM 内联无单独请求；首次加载无外部请求；**断网刷新 44ms 启动成功**；断网图片解码 16ms；断网恢复 SHA-256 一致；断网保存 TXT；断网全流程无外部请求 |
+| `node tests/e2e/camera.mjs` | **22 通过 / 0 失败** | 模拟 1920×1080 摄像头流：启动、实际分辨率、缩放档位/手电筒能力显示、单次扫码、连续扫码去重与合并、暂停/继续、重置确认、协议帧乱序补扫、切换摄像头、后台切换、无外部请求 |
+| `node tests/e2e/offline.mjs` | **13 通过 / 0 失败** | SW 激活与作用域、7 项预缓存、断网重开与解码、SHA-256 比对、TXT 保存、无外部请求 |
 | `node tests/e2e/single-html.mjs` | **9 通过 / 0 失败** | 单文件 1.37 MB；无外部 script/link/manifest；`file://` 下 `isSecureContext=true`、`mediaDevices` 存在；图片解码 17ms 成功；恢复一致；无外部请求；断网刷新仍可解码；桌面 Chrome + 模拟摄像头在 `file://` 下成功启动 1920×1080 流 |
 | `node tests/e2e/permission.mjs` | **5 通过 / 0 失败** | 拒绝摄像头权限时的中文提示/重试按钮/状态；图片扫码备用入口仍可用；无 JS 报错 |
 | `node tests/e2e/bench-decode.mjs` | 基准数据 | 见「五、高密度二维码识别与解码引擎选择」 |
@@ -351,7 +369,7 @@ qrcode-multi-scanner-web/
 ├── public/
 │   ├── manifest.webmanifest
 │   ├── sw.js                  # 离线 Service Worker 模板（占位符由构建脚本替换）
-│   └── icons/icon-192.png, icon-512.png
+│   └── icons/icon-192.png, icon-512.png, apple-touch-icon.png
 ├── src/
 │   ├── main.js                # UI 绑定、摄像头循环、扫描框坐标映射、会话渲染、图片识别、设置
 │   ├── styles.css
@@ -385,7 +403,7 @@ qrcode-multi-scanner-web/
 
 - 二维码内容只在浏览器内存中处理：不写日志、不上报、不写入 localStorage/IndexedDB；
 - 设置项（分辨率偏好、开关）保存在本机 `localStorage`；
-- 无任何网络请求能力（代码中不调用远程接口；构建产物中无 CDN/统计/字体外链）；
+- 联网时浏览器可请求同源静态资源并检查应用更新。扫码、合并与导出无需网络。
 - 摄像头视频流只在本机 `<video>` 与 canvas 中用于解码，不上传、不录制；
 - 与原 Android 端一样，扫描内容可能是密码/Token，请按敏感数据处理。
 

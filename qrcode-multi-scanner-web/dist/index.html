@@ -9,13 +9,13 @@
     <meta name="theme-color" content="#0f172a" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="二维码接收" />
-    <title>二维码接收 · 离线扫码</title>
+    <meta name="apple-mobile-web-app-title" content="扫码工具" />
+    <title>二维码扫描工具</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-    <script type="module" crossorigin src="./assets/index-Rkj5ZUJr.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-BzKnE3y_.css">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <script type="module" crossorigin src="./assets/index-CSpmS3vP.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CfeVXb6b.css">
   </head>
   <body>
     <div id="app">
@@ -212,8 +212,11 @@
             <span>显示调试信息（分辨率 / 解码耗时 / 帧率）</span>
           </label>
           <div class="sheet-note">
-            <p><strong>隐私：</strong>所有画面与数据只在本机处理，不发送任何网络请求。</p>
-            <p><strong>离线：</strong>首次通过 HTTPS / localhost 打开后可由浏览器缓存，之后断网可用（以 PWA 方式安装更稳妥）。</p>
+            <p><strong>隐私：</strong>画面与扫码数据只在本机处理。</p>
+            <p>二维码扫描工具 v<span id="app-version"></span></p>
+            <p id="offline-status" role="status">正在准备离线资源……</p>
+            <p>摄像头：<span id="camera-support"></span> · 解码器：<span id="decoder-status">等待首次识别</span></p>
+            <p id="install-guide">安装到主屏幕后，联网从图标打开一次，确认离线就绪。iOS 使用 Safari 分享菜单，Android 使用 Chrome 菜单。</p>
           </div>
         </div>
       </div>

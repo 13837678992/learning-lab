@@ -1,56 +1,62 @@
-/* 离线 Service Worker（占位符由 scripts/build.mjs 替换为构建产物列表） */
-const CACHE_VERSION = 'qms-web-__BUILD_ID__'
-const PRECACHE_URLS = __PRECACHE__
+const scope = self.registration.scope
+const prefix = 'qms-web-' + scope + '|'
+const version = prefix + '__BUILD_ID__'
+const resources = __PRECACHE__
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_VERSION)
-      .then((cache) => cache.addAll(PRECACHE_URLS.map((url) => new Request(url, { cache: 'reload' }))))
-      .then(() => self.skipWaiting()),
-  )
+async function verify(cache) {
+  for (const path of Object.keys(resources)) {
+    if (!await cache.match(path)) throw new Error('缓存缺少 ' + path)
+  }
+}
+
+async function install() {
+  let path = ''
+  try {
+    const cache = await caches.open(version)
+    for (path of Object.keys(resources)) {
+      const response = await fetch(path, { cache: 'reload', integrity: resources[path] })
+      if (!response.ok) throw new Error('HTTP ' + response.status)
+      await cache.put(path, response)
+    }
+    await verify(cache)
+  } catch (error) {
+    const clients = await self.clients.matchAll({ includeUncontrolled: true })
+    for (const client of clients) {
+      if (client.url.startsWith(scope)) client.postMessage({ installError: path + ' ' + error.message })
+    }
+    await caches.delete(version)
+    throw error
+  }
+}
+
+// 让新版本等待旧页面全部关闭，保留正在进行的扫描任务。
+self.addEventListener('install', event => event.waitUntil(install()))
+self.addEventListener('activate', event => event.waitUntil((async () => {
+  for (const key of await caches.keys()) {
+    if (key.startsWith(prefix) && key !== version) await caches.delete(key)
+  }
+  await self.clients.claim()
+})()))
+
+self.addEventListener('message', event => {
+  if (event.data !== 'verify' || !event.ports.length) return
+  event.waitUntil(caches.open(version).then(verify).then(
+    () => event.ports[0].postMessage({ ok: true }),
+    error => event.ports[0].postMessage({ error: error.message }),
+  ))
 })
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(
-          keys
-            .filter((key) => key.startsWith('qms-web-') && key !== CACHE_VERSION)
-            .map((key) => caches.delete(key)),
-        ),
-      )
-      .then(() => self.clients.claim()),
-  )
-})
-
-self.addEventListener('fetch', (event) => {
-  const req = event.request
-  if (req.method !== 'GET') return
-  const url = new URL(req.url)
-  if (url.origin !== self.location.origin) return
-
-  // 缓存优先：资源都已预缓存，离线时直接命中；未命中时尝试网络并顺手缓存。
-  event.respondWith(
-    caches.open(CACHE_VERSION).then(async (cache) => {
-      const cached = await cache.match(req, { ignoreSearch: true })
-      if (cached) return cached
-      try {
-        const response = await fetch(req)
-        if (response && response.ok) {
-          cache.put(req, response.clone())
-        }
-        return response
-      } catch {
-        // 离线回退：导航请求返回 index.html
-        if (req.mode === 'navigate') {
-          const fallback = await cache.match('./index.html')
-          if (fallback) return fallback
-        }
-        return new Response('离线不可用', { status: 503, headers: { 'Content-Type': 'text/plain;charset=utf-8' } })
-      }
-    }),
-  )
+self.addEventListener('fetch', event => {
+  const request = event.request
+  if (request.method !== 'GET' || !request.url.startsWith(scope)) return
+  const relative = new URL(request.url).pathname.slice(new URL(scope).pathname.length)
+  const path = './' + (relative || 'index.html')
+  if (!resources[path]) return
+  event.respondWith(caches.open(version).then(async cache => {
+    const hit = await cache.match(path)
+    if (hit) return hit
+    const response = await fetch(request, { integrity: resources[path] })
+    if (response.ok) await cache.put(path, response.clone())
+    return response
+  }))
 })

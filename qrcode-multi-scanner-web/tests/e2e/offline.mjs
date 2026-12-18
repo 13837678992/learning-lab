@@ -16,7 +16,9 @@ function record(name, ok, detail = '') {
 }
 
 async function main() {
-  const distDir = path.join(ROOT, 'dist')
+  const pages = process.argv.includes('--pages')
+  const mount = pages ? '/learning-lab/qrcode-multi-scanner-web/' : '/'
+  const distDir = path.join(ROOT, pages ? 'site/qrcode-multi-scanner-web' : 'dist')
   if (!fs.existsSync(path.join(distDir, 'index.html'))) {
     console.error('请先运行 npm run build')
     process.exit(1)
@@ -26,18 +28,18 @@ async function main() {
   const pngPath = path.join(tmpDir, 'offline-qr.png')
   fs.writeFileSync(pngPath, await qrPngBuffer(secretText, 1000))
 
-  const { server, origin } = await serveDir(distDir)
+  const { server, origin } = await serveDir(distDir, { mount })
   const browser = await launchBrowser()
 
   try {
     const context = await browser.newContext({ viewport: { width: 900, height: 900 } })
-    const page = await context.newPage()
+    let page = await context.newPage()
     const requests = []
     const pageErrors = []
     page.on('request', (req) => requests.push(req.url()))
     page.on('pageerror', (e) => pageErrors.push(e.message))
 
-    await page.goto(origin + '/index.html', { waitUntil: 'load' })
+    await page.goto(origin + mount, { waitUntil: 'load' })
     await page.waitForSelector('#app')
 
     // 等待 SW 安装完成并接管
@@ -47,7 +49,8 @@ async function main() {
       return reg.active ? 'active' : 'no-active'
     })
     record('Service Worker 注册并激活', swState === 'active', swState)
-    await page.waitForTimeout(500)
+    await page.waitForFunction(() => document.querySelector('#offline-status').textContent.includes('已就绪'))
+    record('仅控制项目路径', await page.evaluate(async () => (await navigator.serviceWorker.ready).scope === location.href))
 
     const cacheInfo = await page.evaluate(async () => {
       const keys = await caches.keys()
@@ -61,10 +64,12 @@ async function main() {
     const cacheNames = Object.keys(cacheInfo).filter((k) => k.startsWith('qms-web-'))
     const cachedPaths = cacheNames.length ? cacheInfo[cacheNames[0]] : []
     const hasJs = cachedPaths.some((p) => /\/assets\/.*\.js$/.test(p))
-    const hasHtml = cachedPaths.includes('/index.html')
-    const hasManifest = cachedPaths.includes('/manifest.webmanifest')
+    const hasHtml = cachedPaths.includes(mount + 'index.html')
+    const hasManifest = cachedPaths.includes(mount + 'manifest.webmanifest')
     record('预缓存包含 HTML / JS / manifest / 图标', hasJs && hasHtml && hasManifest, `${cachedPaths.length} 项`)
-    const hasWasmAsset = cachedPaths.some((p) => p.endsWith('.wasm'))
+    const expected = fs.readdirSync(distDir, { recursive: true }).filter(f =>
+      !['sw.js', 'single.html'].includes(f) && fs.statSync(path.join(distDir, f)).isFile())
+    record('完整预缓存', expected.every(f => cachedPaths.includes(mount + f)))
     record('WASM 已内联进 JS 包（无需单独网络请求）', !cachedPaths.some((p) => p.endsWith('.wasm')))
 
     const external = requests.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:'))
@@ -74,7 +79,7 @@ async function main() {
     const manifestOk = await page.evaluate(async () => {
       const res = await fetch('./manifest.webmanifest')
       const m = await res.json()
-      return res.ok && m.name && m.icons && m.icons.length >= 2 && m.display === 'standalone'
+      return res.ok && m.name === '二维码扫描工具' && m.start_url === './' && m.scope === './' && m.icons && m.icons.length >= 2 && m.display === 'standalone'
     })
     record('manifest.webmanifest 可访问且字段完整', manifestOk)
 
@@ -83,9 +88,14 @@ async function main() {
     requests.length = 0
 
     const t0 = Date.now()
-    await page.reload({ waitUntil: 'load', timeout: 15000 })
+    await page.close()
+    page = await context.newPage()
+    page.on('request', req => requests.push(req.url()))
+    page.on('pageerror', e => pageErrors.push(e.message))
+    await page.goto(origin + mount, { waitUntil: 'load', timeout: 15000 })
+    await page.waitForFunction(() => document.querySelector('#offline-status').textContent.includes('已就绪'))
     await page.waitForSelector('#app', { timeout: 10000 })
-    record('断网后刷新页面：由 Service Worker 缓存启动成功', true, `${Date.now() - t0}ms`)
+    record('断网后重新打开页面：由 Service Worker 缓存启动成功', true, `${Date.now() - t0}ms`)
     record('断网加载无 JS 报错', pageErrors.length === 0, pageErrors.join(' | ').slice(0, 200))
 
     // 断网状态下解码一张真实二维码

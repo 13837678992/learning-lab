@@ -5,7 +5,9 @@ import fs from 'node:fs/promises'
 import crypto from 'node:crypto'
 
 const root = path.dirname(fileURLToPath(import.meta.url)) + '/..'
-const distDir = path.join(root, 'dist')
+const pages = process.argv.includes('--pages')
+const project = 'qrcode-multi-scanner-web'
+const distDir = path.join(root, pages ? 'site/' + project : 'dist')
 const singleDir = path.join(root, 'dist-single')
 
 async function listFiles(dir, base = dir) {
@@ -19,26 +21,40 @@ async function listFiles(dir, base = dir) {
 }
 
 async function buildStandard() {
-  await viteBuild({ root, configFile: path.join(root, 'vite.config.js'), mode: 'production' })
-
-  // 注入预缓存列表与构建 ID 到 sw.js
-  const files = await listFiles(distDir)
-  const urls = files
-    .filter((f) => f !== 'sw.js')
-    .map((f) => './' + f)
-  // 导航时会请求 index.html 与 ./，都对应预缓存的 index.html
-  if (!urls.includes('./index.html')) urls.push('./index.html')
+  await viteBuild({
+    root, configFile: path.join(root, 'vite.config.js'), mode: 'production',
+    base: pages ? '/learning-lab/' + project + '/' : './',
+    build: { outDir: distDir },
+  })
 
   const swPath = path.join(distDir, 'sw.js')
-  let sw = await fs.readFile(swPath, 'utf8')
-  const buildId = crypto
-    .createHash('sha256')
-    .update(urls.join('|'))
-    .update(await fs.readFile(path.join(distDir, 'index.html')))
-    .digest('hex')
-    .slice(0, 10)
-  sw = sw.replaceAll('__PRECACHE__', JSON.stringify(urls)).replaceAll('__BUILD_ID__', buildId)
+  const template = await fs.readFile(swPath, 'utf8')
+  const hash = crypto.createHash('sha256').update(template)
+  const files = (await listFiles(distDir)).filter(f => f !== 'sw.js').sort()
+  const wasm = await fs.readFile(path.join(root, 'node_modules/zxing-wasm/dist/reader/zxing_reader.wasm'))
+  const resources = {}
+  let embedded = false
+  for (const file of files) {
+    const data = await fs.readFile(path.join(distDir, file))
+    if (file.endsWith('.js') && data.includes(wasm.toString('base64'))) embedded = true
+    resources['./' + file] = 'sha256-' + crypto.createHash('sha256').update(data).digest('base64')
+  }
+  for (const name of ['index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png']) {
+    if (!resources['./' + name]) throw new Error('缺少预缓存文件 ' + name)
+  }
+  if (!embedded || !files.some(f => f.endsWith('.css'))) throw new Error('缺少内联 WASM 或样式')
+  const manifest = JSON.stringify(resources)
+  const buildId = hash.update(manifest).digest('hex').slice(0, 16)
+  const sw = template.replace('__PRECACHE__', manifest).replace('__BUILD_ID__', buildId)
+  if (!sw.includes(manifest) || !sw.includes(buildId)) throw new Error('预缓存注入失败')
   await fs.writeFile(swPath, sw)
+  console.log('预缓存', files.length, '项，含内联 WASM', wasm.length, 'bytes', buildId)
+  if (pages) {
+    await fs.writeFile(path.join(root, 'site/index.html'), `<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>learning-lab</title><h1>learning-lab</h1><a href="./${project}/">二维码扫描工具</a></html>`)
+    return
+  }
 
   // 单 HTML 自包含版本
   await viteBuild({ root, configFile: path.join(root, 'vite.config.single.js'), mode: 'production' })

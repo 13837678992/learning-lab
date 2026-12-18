@@ -12,7 +12,7 @@ const stripManifestAndFavicon = () => ({
     // 单文件版不带外部 manifest / 图标文件，避免对本地不存在路径的引用
     return html
       .replace(/\s*<link\s+rel="manifest"[^>]*>/i, '')
-      .replace(/\s*<link\s+rel="icon"[^>]*>/i, '')
+      .replace(/\s*<link\s+rel="(?:apple-touch-)?icon"[^>]*>/i, '')
   },
 })
 

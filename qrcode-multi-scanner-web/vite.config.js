@@ -50,6 +50,7 @@ export { zxingWasmInline }
 
 export default defineConfig({
   base: './',
+  define: { __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, 'package.json'))).version) },
   plugins: [zxingWasmInline()],
   worker: {
     // Worker 是独立的子构建，虚拟的 wasm 内联模块需要在这里再登记一次。

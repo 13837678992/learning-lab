@@ -96,12 +96,13 @@ function makeIcon(size) {
       rgba[i] = color[0]
       rgba[i + 1] = color[1]
       rgba[i + 2] = color[2]
-      rgba[i + 3] = outside ? 0 : 255
+      rgba[i + 3] = outside && size !== 180 ? 0 : 255
     }
   }
   return encodePng(size, size, rgba)
 }
 
+fs.writeFileSync(path.join(outDir, 'apple-touch-icon.png'), makeIcon(180))
 for (const size of [192, 512]) {
   fs.writeFileSync(path.join(outDir, `icon-${size}.png`), makeIcon(size))
 }
